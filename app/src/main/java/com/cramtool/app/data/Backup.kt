@@ -16,6 +16,7 @@ data class BackupFile(
     val notes: List<NoteDto> = emptyList(),
     val answerLog: List<AnswerLogDto> = emptyList(),
     val exams: List<ExamDto> = emptyList(),
+    val plans: List<PlanDto> = emptyList(),
     val settings: Map<String, String> = emptyMap(),
 ) {
     companion object {
@@ -78,6 +79,13 @@ data class ExamDto(
     val durationSec: Int = 0, val total: Int, val correct: Int, val unanswered: Int = 0,
 )
 
+@Serializable
+data class PlanDto(
+    val title: String, val type: Int = 2, val date: Long, val timeMinutes: Int? = null, val note: String = "",
+    val linkType: Int = 0, val linkId: Long? = null, val done: Boolean = false, val reminderMinutes: Int? = null,
+    val syncCalendar: Boolean = false, val createdAt: Long = 0,
+)
+
 class BackupException(message: String) : Exception(message)
 
 object BackupCodec {
@@ -108,6 +116,8 @@ object BackupCodec {
         viewMode, lessonPage, completedPages, pageCount,
     )
 
+    fun PlanEntity.dto() = PlanDto(title, type, date, timeMinutes, note, linkType, linkId, done, reminderMinutes, syncCalendar, createdAt)
+
     fun AnswerLogEntity.dto() = AnswerLogDto(questionId, bankId, chapter, correct, answeredAt, mode)
     fun ExamResultEntity.dto() = ExamDto(bankId, bankName, startedAt, finishedAt, timeLimitSec, durationSec, total, correct, unanswered)
 
@@ -125,9 +135,10 @@ object BackupCodec {
     )
 }
 
-data class BackupSummary(val banks: Int, val questions: Int, val folders: Int, val notes: Int, val exams: Int = 0) {
-    override fun toString() = "$banks 個題庫（$questions 題）、$folders 個資料夾、$notes 篇筆記" + if (exams > 0) "、$exams 次模擬考" else ""
+data class BackupSummary(val banks: Int, val questions: Int, val folders: Int, val notes: Int, val exams: Int = 0, val plans: Int = 0) {
+    override fun toString() = "$banks 個題庫（$questions 題）、$folders 個資料夾、$notes 篇筆記" +
+        (if (exams > 0) "、$exams 次模擬考" else "") + if (plans > 0) "、$plans 個計畫" else ""
     companion object {
-        fun of(f: BackupFile) = BackupSummary(f.banks.size, f.questions.size, f.folders.size, f.notes.size, f.exams.size)
+        fun of(f: BackupFile) = BackupSummary(f.banks.size, f.questions.size, f.folders.size, f.notes.size, f.exams.size, f.plans.size)
     }
 }

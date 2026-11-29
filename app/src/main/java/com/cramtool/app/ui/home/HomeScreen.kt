@@ -48,6 +48,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -80,6 +81,7 @@ fun HomeScreen(
     onImport: () -> Unit,
     onWrongBook: () -> Unit,
     onSettings: () -> Unit = {},
+    onPlans: () -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
 ) {
     val repo = cramApp().repository
@@ -87,6 +89,11 @@ fun HomeScreen(
     val scope = rememberCoroutineScope()
     val banks by remember(Unit) { repo.observeBankSummaries() }.collectAsState(initial = null)
     val wrongCount by remember(Unit) { repo.observeWrongCount() }.collectAsState(initial = 0)
+    val today = remember { java.time.LocalDate.now() }
+    val planRepo = cramApp().plans
+    val nextDeadline by remember(Unit) { planRepo.observeUpcoming(today.toEpochDay(), 10) }.collectAsState(initial = emptyList())
+    // 60 天內最近的考試或截止日
+    val deadline = nextDeadline.firstOrNull { it.type != com.cramtool.app.data.PLAN_STUDY && it.date - today.toEpochDay() <= 60 }
 
     // 多選：長按選取、長按滑動範圍選取
     val selection = remember { SelectionState() }
@@ -142,11 +149,13 @@ fun HomeScreen(
         val list = banks
         when {
             list == null -> {}
-            list.isEmpty() -> EmptyState(
-                "還沒有題庫",
-                "點右下角「匯入題庫」，把 LLM 產生的 JSON 題目貼上或選擇檔案即可開始刷題。",
-                Modifier.padding(pad),
-            )
+            list.isEmpty() -> Column(Modifier.padding(pad)) {
+                deadline?.let { Box(Modifier.padding(16.dp)) { DeadlineCard(it, today, onPlans) } }
+                EmptyState(
+                    "還沒有題庫",
+                    "點右下角「匯入題庫」，把 LLM 產生的 JSON 題目貼上或選擇檔案即可開始刷題。",
+                )
+            }
             else -> LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize().padding(pad).listSelectionGestures(
@@ -159,6 +168,9 @@ fun HomeScreen(
                 contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 96.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                deadline?.let { e ->
+                    item(key = "deadline") { if (!selection.active) DeadlineCard(e, today, onPlans) }
+                }
                 item(key = "wrong") {
                     if (wrongCount > 0 && !selection.active) {
                         Card(Modifier.fillMaxWidth().clickable(onClick = onWrongBook)) {
@@ -208,6 +220,24 @@ fun HomeScreen(
         ) {
             val ids = selectedIds; selection.clear()
             scope.launch { repo.resetBanksStats(ids) }
+        }
+    }
+}
+
+/** 首頁倒數卡片：最近的考試或截止日 */
+@Composable
+private fun DeadlineCard(e: com.cramtool.app.data.PlanEntity, today: java.time.LocalDate, onClick: () -> Unit) {
+    Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.Event, null, tint = com.cramtool.app.ui.plan.planColor(e.type))
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text("${com.cramtool.app.data.planTypeLabel(e.type)}：${e.title}", style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Text(com.cramtool.app.ui.plan.formatDate(e.localDate), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text(com.cramtool.app.calendar.CalendarMath.countdown(today, e.localDate), style = MaterialTheme.typography.titleMedium,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
         }
     }
 }

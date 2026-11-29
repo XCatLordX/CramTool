@@ -20,6 +20,9 @@ import com.cramtool.app.ui.importer.ImportScreen
 import com.cramtool.app.ui.notes.NoteEditScreen
 import com.cramtool.app.ui.notes.NoteReaderScreen
 import com.cramtool.app.ui.notes.NotesScreen
+import com.cramtool.app.ui.plan.CalendarSettingsScreen
+import com.cramtool.app.ui.plan.PlanEditScreen
+import com.cramtool.app.ui.plan.PlanScreen
 import com.cramtool.app.ui.quiz.QuizScreen
 import com.cramtool.app.ui.settings.SettingsScreen
 import com.cramtool.app.ui.stats.StatsScreen
@@ -64,6 +67,7 @@ fun CramNavHost() {
                 onImport = { nav.navigate("import") },
                 onWrongBook = { nav.navigate("wrongbook") },
                 onSettings = { nav.navigate("settings") },
+                onPlans = { nav.switchTab(MainTab.PLAN) },
                 bottomBar = { tabs(MainTab.QUIZ) },
             )
         }
@@ -88,6 +92,28 @@ fun CramNavHost() {
         composable("browse/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) {
             BrowseScreen(bankId = it.arguments!!.getLong("id"), onBack = { nav.popBackStack() })
         }
+        composable("plan") {
+            PlanScreen(
+                onAdd = { d -> nav.navigate("plan/edit?id=$NONE&date=${d.toEpochDay()}") },
+                onEdit = { id -> nav.navigate("plan/edit?id=$id&date=$NONE") },
+                onOpenBank = { nav.navigate("bank/$it") },
+                onOpenNote = { nav.navigate("note/$it") },
+                onCalendarSettings = { nav.navigate("plan/calendar") },
+                bottomBar = { tabs(MainTab.PLAN) },
+            )
+        }
+        composable(
+            "plan/edit?id={id}&date={date}",
+            arguments = listOf(
+                navArgument("id") { type = NavType.LongType; defaultValue = NONE },
+                navArgument("date") { type = NavType.LongType; defaultValue = NONE },
+            ),
+        ) {
+            val id = it.arguments!!.getLong("id").takeIf { v -> v != NONE }
+            val date = it.arguments!!.getLong("date").takeIf { v -> v != NONE }?.let(java.time.LocalDate::ofEpochDay) ?: java.time.LocalDate.now()
+            PlanEditScreen(planId = id, initialDate = date, onDone = { nav.popBackStack() })
+        }
+        composable("plan/calendar") { CalendarSettingsScreen(onBack = { nav.popBackStack() }) }
         composable("stats") { StatsScreen(onPractice = ::startQuiz, bottomBar = { tabs(MainTab.STATS) }) }
         composable("settings") { SettingsScreen(onBack = { nav.popBackStack() }) }
         composable("wrongbook") {

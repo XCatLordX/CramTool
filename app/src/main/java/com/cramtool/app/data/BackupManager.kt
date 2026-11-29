@@ -15,6 +15,7 @@ class BackupManager(
     private val cram = db.dao()
     private val noteDao = db.noteDao()
     private val statsDao = db.statsDao()
+    private val planDao = db.planDao()
 
     suspend fun export(appVersion: String): BackupFile = BackupFile(
         exportedAt = System.currentTimeMillis(),
@@ -25,6 +26,7 @@ class BackupManager(
         notes = noteDao.getAllNotes().map { it.dto() },
         answerLog = statsDao.getAllLogs().map { it.dto() },
         exams = statsDao.getAllExams().map { it.dto() },
+        plans = planDao.getAll().map { it.dto() },
         settings = exportSettings(),
     )
 
@@ -39,7 +41,7 @@ class BackupManager(
                 noteDao.deleteAllFolders()
             }
             // 題庫：舊 id → 新 id
-            if (replace) { statsDao.deleteAllLogs(); statsDao.deleteAllExams() }
+            if (replace) { statsDao.deleteAllLogs(); statsDao.deleteAllExams(); planDao.deleteAll() }
             val bankMap = file.banks.associate { it.id to cram.insertBank(BankEntity(name = it.name, description = it.description, createdAt = it.createdAt)) }
             // 題目逐題插入以取得新 id（作答紀錄要對應到新題目）
             val questionMap = HashMap<Long, Long>()
@@ -63,12 +65,22 @@ class BackupManager(
                 val parent = f.parentId?.let { folderMap[it] }
                 if (parent != null) noteDao.moveFolder(folderMap.getValue(f.id), parent)
             }
+            val noteMap = HashMap<Long, Long>()
             file.notes.forEach { n ->
                 // 匯入的文件：若原始檔還在這支手機上，複製一份給新筆記（各自擁有檔案，刪除時互不影響）
                 val newPath = n.sourcePath?.let { DocumentFiles.duplicate(context, it) }
                 val content = if (n.sourcePath != null && newPath != null)
                     n.content.replace(DocumentFiles.mediaDir(n.sourcePath).path, DocumentFiles.mediaDir(newPath).path) else n.content
-                noteDao.insertNote(n.entity(n.folderId?.let { folderMap[it] }, newPath, content))
+                noteMap[n.id] = noteDao.insertNote(n.entity(n.folderId?.let { folderMap[it] }, newPath, content))
+            }
+            // 計畫：連結對應到新的題庫／筆記 id；日曆事件屬於原裝置，還原後需重新同步（開啟編輯儲存即可）
+            file.plans.forEach { p ->
+                val newLink = when (p.linkType) { LINK_BANK -> p.linkId?.let { bankMap[it] }; LINK_NOTE -> p.linkId?.let { noteMap[it] }; else -> null }
+                planDao.insert(PlanEntity(
+                    title = p.title, type = p.type, date = p.date, timeMinutes = p.timeMinutes, note = p.note,
+                    linkType = if (newLink == null) LINK_NONE else p.linkType, linkId = newLink, done = p.done,
+                    reminderMinutes = p.reminderMinutes, syncCalendar = false, createdAt = p.createdAt,
+                ))
             }
         }
         if (replace) importSettings(file.settings)

@@ -54,6 +54,16 @@ class AppSettings(context: Context) {
     val customWrong: StateFlow<String?> = customWrongP.first
     fun setCustomWrong(path: String?) = customWrongP.second(path)
 
+    /** 計畫同步要寫入的日曆（CalendarContract 的 calendar id）；-1 = 尚未選擇 */
+    private val calId = pref(prefs.getLong(K_CAL_ID, -1L)) { prefs.edit().putLong(K_CAL_ID, it).apply() }
+    val calendarId: StateFlow<Long> = calId.first
+    fun setCalendarId(v: Long) = calId.second(v)
+
+    /** 在計畫月曆中顯示手機日曆（Google 日曆）裡的其他行程 */
+    private val showEvents = pref(prefs.getBoolean(K_SHOW_EVENTS, false)) { prefs.edit().putBoolean(K_SHOW_EVENTS, it).apply() }
+    val showDeviceEvents: StateFlow<Boolean> = showEvents.first
+    fun setShowDeviceEvents(v: Boolean) = showEvents.second(v)
+
     fun resetAll() {
         setThemeMode(ThemeMode.SYSTEM); setDynamicColor(true)
         setSoundEnabled(true); setSoundStyle(SoundStyle.BRIGHT); setSoundVolume(0.8f); setHapticsEnabled(true)
@@ -69,6 +79,8 @@ class AppSettings(context: Context) {
         private const val K_HAPTICS = "haptics_enabled"
         private const val K_CUSTOM_OK = "sound_custom_correct"
         private const val K_CUSTOM_BAD = "sound_custom_wrong"
+        private const val K_CAL_ID = "plan_calendar_id"
+        private const val K_SHOW_EVENTS = "plan_show_device_events"
 
         private inline fun <reified E : Enum<E>> enumOr(name: String?, default: E): E =
             name?.let { n -> enumValues<E>().firstOrNull { it.name == n } } ?: default
