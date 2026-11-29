@@ -8,6 +8,8 @@ data class QuizRequest(
     val questionIds: List<Long>,
     /** 錯題複習模式：結果頁會顯示移出錯題本的題數 */
     val isReview: Boolean = false,
+    /** 從筆記小節小測驗進入：結果頁顯示「繼續下一節」 */
+    val lessonNoteId: Long? = null,
 )
 
 /** 一次模擬考的設定 */
@@ -30,6 +32,8 @@ object SessionStore {
     val pendingNote = MutableStateFlow<String?>(null)
     /** 由分享／開啟方式帶進來、等待匯入的 PDF／Word／PPT */
     val pendingDocument = MutableStateFlow<android.net.Uri?>(null)
+    /** 小節小測驗做完按「繼續下一節」：記下筆記 id，閱讀器回來後翻到下一節 */
+    val lessonAdvance = MutableStateFlow<Long?>(null)
 
     /** 分享進來的文字看起來像題庫 JSON 嗎？否則當作筆記 */
     fun looksLikeQuestionBank(text: String): Boolean {

@@ -48,6 +48,12 @@ interface CramDao {
     @Insert
     suspend fun insertQuestion(question: QuestionEntity): Long
 
+    @Query("DELETE FROM questions WHERE id IN (:ids)")
+    suspend fun deleteQuestions(ids: List<Long>)
+
+    @Query("SELECT * FROM banks WHERE id = :id")
+    suspend fun getBank(id: Long): BankEntity?
+
     @Update
     suspend fun updateQuestion(question: QuestionEntity)
 

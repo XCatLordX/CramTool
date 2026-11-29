@@ -57,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.cramtool.app.QuizRequest
+import com.cramtool.app.SessionStore
 import com.cramtool.app.data.QuestionEntity
 import com.cramtool.app.data.QuestionType
 import com.cramtool.app.ui.EmptyState
@@ -361,10 +362,16 @@ private fun ResultView(vm: QuizViewModel, onExit: () -> Unit, onRestart: (QuizRe
                     }
                 }
             }
-            if (wrong.isNotEmpty()) {
+            req?.lessonNoteId?.let { noteId ->
                 Button(onClick = {
-                    onRestart(QuizRequest("重做錯題", wrong.map { it.question.id }.shuffled(), isReview = true))
-                }, modifier = Modifier.fillMaxWidth()) { Text("重做這 ${wrong.size} 題錯題") }
+                    SessionStore.lessonAdvance.value = noteId
+                    onExit()
+                }, modifier = Modifier.fillMaxWidth()) { Text("繼續下一節 →") }
+            }
+            if (wrong.isNotEmpty()) {
+                val redo = QuizRequest("重做錯題", wrong.map { it.question.id }.shuffled(), isReview = true, lessonNoteId = req?.lessonNoteId)
+                if (req?.lessonNoteId != null) OutlinedButton(onClick = { onRestart(redo) }, modifier = Modifier.fillMaxWidth()) { Text("重做這 ${wrong.size} 題錯題") }
+                else Button(onClick = { onRestart(redo) }, modifier = Modifier.fillMaxWidth()) { Text("重做這 ${wrong.size} 題錯題") }
             }
             if (req != null) {
                 OutlinedButton(onClick = {

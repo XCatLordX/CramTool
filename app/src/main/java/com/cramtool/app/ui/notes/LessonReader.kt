@@ -56,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.cramtool.app.SessionStore
 import com.cramtool.app.data.NoteEntity
 import com.cramtool.app.notes.LessonPage
 import com.cramtool.app.notes.MdBlock
@@ -75,6 +76,9 @@ fun LessonReader(
     onBack: () -> Unit,
     actions: @Composable RowScope.() -> Unit,
     chrome: ReaderChrome,
+    /** 各小節的小測驗題目（依小節標題） */
+    sectionQuiz: Map<String, List<com.cramtool.app.data.QuestionEntity>> = emptyMap(),
+    onStartSectionQuiz: (String) -> Unit = {},
 ) {
     val app = cramApp()
     val repo = app.notes
@@ -111,6 +115,18 @@ fun LessonReader(
         scope.launch { pager.animateScrollToPage(to.coerceIn(0, pages.lastIndex)) }
     }
 
+    // 小測驗結果頁按「繼續下一節」回來：翻到下一節（並把這節標為完成）
+    LaunchedEffect(Unit) {
+        SessionStore.lessonAdvance.collect { id ->
+            if (id == note.id) {
+                SessionStore.lessonAdvance.value = null
+                val cur = pager.currentPage
+                if (cur < pages.lastIndex) go(cur + 1, markCurrentDone = true)
+                else { go(cur, markCurrentDone = true); finished = true }
+            }
+        }
+    }
+
     val page = pager.currentPage
     val cur = pages[page]
     val doneCount = pages.count { it.title in completed }
@@ -139,11 +155,17 @@ fun LessonReader(
                     contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp),
                 ) {
                     item { PageHeader(p, i, pages.size, p.title in completed) }
-                    items(pageBlocks(p)) { b -> MdBlockView(b, scale) }
+                    val quiz = sectionQuiz[p.title].orEmpty()
+                    // 分頁模式的小測驗入口在頁面最下方；題目解析失敗時才在內文顯示錯誤卡片
+                    items(pageBlocks(p).filterNot { it is MdBlock.Quiz && quiz.isNotEmpty() }) { b ->
+                        MdBlockView(b, scale, onStartQuiz = { onStartSectionQuiz(p.title) })
+                    }
                     item {
                         PageNav(
                             prev = pages.getOrNull(i - 1),
                             next = pages.getOrNull(i + 1),
+                            quiz = quiz,
+                            onQuiz = { onStartSectionQuiz(p.title) },
                             onPrev = { go(i - 1, markCurrentDone = false) },
                             onNext = { go(i + 1, markCurrentDone = true) },
                             onFinish = { go(i, markCurrentDone = true); finished = true },
@@ -222,10 +244,35 @@ private fun SwipeHint(hasNext: Boolean, hasPrev: Boolean) {
 
 /** 頁面最下方：左「上一節」、右下角「下一節」（含下一節標題預告） */
 @Composable
-private fun PageNav(prev: LessonPage?, next: LessonPage?, onPrev: () -> Unit, onNext: () -> Unit, onFinish: () -> Unit) {
+private fun PageNav(
+    prev: LessonPage?, next: LessonPage?,
+    quiz: List<com.cramtool.app.data.QuestionEntity>, onQuiz: () -> Unit,
+    onPrev: () -> Unit, onNext: () -> Unit, onFinish: () -> Unit,
+) {
+    val attempted = quiz.isNotEmpty() && quiz.all { it.attempts > 0 }
     Column(Modifier.fillMaxWidth().padding(top = 32.dp)) {
         androidx.compose.material3.HorizontalDivider()
         Spacer(Modifier.height(16.dp))
+        if (quiz.isNotEmpty() && !attempted) {
+            // 讀完 → 先做本節小測驗，做完結果頁可直接「繼續下一節」
+            Button(onClick = onQuiz, modifier = Modifier.fillMaxWidth()) { Text("📝 開始本節小測驗（${quiz.size} 題）") }
+            androidx.compose.material3.TextButton(
+                onClick = if (next != null) onNext else onFinish,
+                modifier = Modifier.align(Alignment.End),
+            ) { Text(if (next != null) "略過測驗，前往下一節 →" else "略過測驗，完成課程") }
+            if (prev != null) OutlinedButton(onClick = onPrev) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, null, Modifier.size(18.dp))
+                Text(" 上一節")
+            }
+            return@Column
+        }
+        if (attempted) {
+            val ok = quiz.count { it.lastResultCorrect == true }
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 8.dp)) {
+                Text("📝 本節小測驗：上次答對 $ok / ${quiz.size}", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                androidx.compose.material3.TextButton(onClick = onQuiz) { Text("再測一次") }
+            }
+        }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             if (prev != null) {
                 OutlinedButton(onClick = onPrev) {

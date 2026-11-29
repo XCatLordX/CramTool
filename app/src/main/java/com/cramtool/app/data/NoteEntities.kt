@@ -66,6 +66,8 @@ data class NoteEntity(
     @ColumnInfo(defaultValue = "0") val sourceType: Int = SOURCE_MARKDOWN,
     /** 匯入檔案在 App 內部的路徑（PDF 閱讀、用其他 App 開啟原始檔） */
     val sourcePath: String? = null,
+    /** 筆記內嵌小測驗（```quiz 區塊）自動建立的題庫 */
+    val quizBankId: Long? = null,
 ) {
     val completedSet: Set<String> get() = completedPages.split('\n').filter { it.isNotBlank() }.toSet()
 }

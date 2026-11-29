@@ -14,10 +14,10 @@ class LessonTest {
     @Test fun sampleLessonSplitsIntoSections() {
         val p = pages(NotePrompt.sample)
         assertEquals(
-            listOf("導讀", "4 堆疊與佇列", "4.1 堆疊（Stack）", "4.2 佇列（Queue）", "4.3 本章小測驗", "5 樹", "5.1 二元樹"),
+            listOf("導讀", "4 堆疊與佇列", "4.1 堆疊（Stack）", "4.2 佇列（Queue）", "5 樹", "5.1 二元樹"),
             p.map { it.title },
         )
-        assertEquals(listOf(0, 1, 2, 2, 2, 1, 2), p.map { it.depth })
+        assertEquals(listOf(0, 1, 2, 2, 1, 2), p.map { it.depth })
         assertEquals("4 堆疊與佇列", p[2].chapter)
         assertEquals(null, p[1].chapter)
         assertTrue(p[0].blocks.first() is MdBlock.Heading) // 導讀頁含課程標題

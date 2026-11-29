@@ -165,6 +165,7 @@ fun CramNavHost() {
                 noteId = it.arguments!!.getLong("id"),
                 onBack = { nav.popBackStack() },
                 onEdit = { id -> nav.navigate("note/edit?id=$id&folder=$NONE") },
+                onStartQuiz = ::startQuiz,
             )
         }
         composable(

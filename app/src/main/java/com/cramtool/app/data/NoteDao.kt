@@ -103,6 +103,9 @@ interface NoteDao {
     @Query("DELETE FROM notes WHERE id = :id")
     suspend fun deleteNote(id: Long)
 
+    @Query("UPDATE notes SET quizBankId = :bankId WHERE id = :id")
+    suspend fun setQuizBankId(id: Long, bankId: Long?)
+
     @Query("SELECT * FROM notes")
     suspend fun getAllNotes(): List<NoteEntity>
 

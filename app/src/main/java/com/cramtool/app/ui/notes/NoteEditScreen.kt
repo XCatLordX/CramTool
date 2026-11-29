@@ -54,6 +54,7 @@ import com.cramtool.app.notes.Lesson
 import com.cramtool.app.notes.Markdown
 import com.cramtool.app.notes.NotePrompt
 import com.cramtool.app.ui.cramApp
+import com.cramtool.app.ui.mainToast
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -122,6 +123,9 @@ fun NoteEditScreen(
         val t = title.ifBlank { Markdown.guessTitle(content) }
         val id = if (noteId == null) repo.createNote(t, content, folderId)
         else { repo.updateNoteContent(noteId, t, content); repo.moveNote(noteId, folderId); noteId }
+        // 筆記裡的 ```quiz 小測驗 → 同步成題庫
+        val quizCount = repo.syncQuizzes(id)
+        if (quizCount > 0) mainToast(ctx, "已建立 $quizCount 題小節小測驗（題庫「📖 $t」）")
         withContext(Dispatchers.Main) { onDone(id) }
     }
 

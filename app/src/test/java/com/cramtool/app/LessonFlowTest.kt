@@ -79,18 +79,18 @@ class LessonFlowTest {
         rule.onNodeWithText("儲存").performClick()
 
         // 第 1 頁：導讀 → 按「下一節」
-        waitText("第 1 / 7 節")
+        waitText("第 1 / 6 節")
         shot("02_page1")
         clickNext()
-        waitText("第 2 / 7 節")
+        waitText("第 2 / 6 節")
         // 向左滑 → 下一節（並標記第 2 節完成）
         rule.onRoot().performTouchInput { swipeLeft() }
-        waitText("第 3 / 7 節")
+        waitText("第 3 / 6 節")
         waitText("4.1 堆疊（Stack）")
         shot("03_section_4_1")
         // 向右滑 → 回上一節（不會額外標記）
         rule.onRoot().performTouchInput { swipeRight() }
-        waitText("第 2 / 7 節")
+        waitText("第 2 / 6 節")
 
         // 一般模式點內文：不會進入全螢幕
         rule.onAllNodesWithText("本章介紹兩種最基本的線性結構", substring = true).onFirst().performClick()
@@ -116,9 +116,9 @@ class LessonFlowTest {
 
         // 目錄：已完成 2 節，跳到最後一節
         rule.onNodeWithContentDescription("目錄").performClick()
-        waitText("已完成 2 / 7 節")
+        waitText("已完成 2 / 6 節")
         rule.onNodeWithText("5.1 二元樹").performClick()
-        waitText("第 7 / 7 節")
+        waitText("第 6 / 6 節")
         shot("04_last")
 
         // 最後一頁按「完成課程」
@@ -128,7 +128,7 @@ class LessonFlowTest {
         rule.onNodeWithText("回到筆記列表").performClick()
 
         // 列表顯示學習進度（導讀、第 4 章導讀、5.1 共 3 節完成）
-        waitText("學習進度 3/7 節")
+        waitText("學習進度 3/6 節")
         shot("05_list")
     }
 }

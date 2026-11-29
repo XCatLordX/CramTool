@@ -13,6 +13,8 @@ sealed class MdBlock {
     data object Rule : MdBlock()
     /** 圖片：![alt](路徑)，路徑為 App 內部檔案（匯入 Word／PPT 時解出） */
     data class Image(val alt: String, val src: String) : MdBlock()
+    /** 小節小測驗：```quiz 區塊，內容是題庫 JSON（題目陣列） */
+    data class Quiz(val raw: String) : MdBlock()
 }
 
 data class OutlineEntry(val level: Int, val title: String, val blockIndex: Int)
@@ -53,7 +55,8 @@ object Markdown {
                 i++
                 while (i < lines.size && !lines[i].trim().startsWith(fence)) { body += lines[i]; i++ }
                 i++ // 跳過結尾 fence
-                out += MdBlock.Code(lang, body.joinToString("\n").trimEnd())
+                val code = body.joinToString("\n").trimEnd()
+                out += if (lang.equals("quiz", ignoreCase = true)) MdBlock.Quiz(code) else MdBlock.Code(lang, code)
                 continue
             }
 

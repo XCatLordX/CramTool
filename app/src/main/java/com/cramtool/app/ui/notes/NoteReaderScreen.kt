@@ -100,18 +100,18 @@ const val VIEW_SCROLL = 1
 const val VIEW_PAGED = 2
 
 @Composable
-fun NoteReaderScreen(noteId: Long, onBack: () -> Unit, onEdit: (Long) -> Unit) {
+fun NoteReaderScreen(noteId: Long, onBack: () -> Unit, onEdit: (Long) -> Unit, onStartQuiz: (com.cramtool.app.QuizRequest) -> Unit = {}) {
     val repo = cramApp().notes
     val note by remember(noteId) { repo.observeNote(noteId) }.collectAsState(initial = null)
     var loaded by remember { mutableStateOf(false) }
     LaunchedEffect(note) { if (note != null) loaded = true else if (loaded) onBack() } // 被刪除時返回
     val n = note ?: return
-    key(n.id) { ReaderHost(n, onBack, onEdit) }
+    key(n.id) { ReaderHost(n, onBack, onEdit, onStartQuiz) }
 }
 
 /** 決定用分頁或捲動模式，並提供兩者共用的選單與對話框 */
 @Composable
-private fun ReaderHost(note: NoteEntity, onBack: () -> Unit, onEdit: (Long) -> Unit) {
+private fun ReaderHost(note: NoteEntity, onBack: () -> Unit, onEdit: (Long) -> Unit, onStartQuiz: (com.cramtool.app.QuizRequest) -> Unit) {
     val repo = cramApp().notes
     val scope = rememberCoroutineScope()
     val scale by repo.fontScale.collectAsState()
@@ -126,6 +126,20 @@ private fun ReaderHost(note: NoteEntity, onBack: () -> Unit, onEdit: (Long) -> U
         else -> pages.size >= 2
     }
     LaunchedEffect(pages.size) { if (!isPdf && note.pageCount != pages.size) repo.setPageCount(note.id, pages.size) }
+
+    // 小節小測驗：開啟時同步一次（舊版建立或從備份還原的筆記也能用），再讀取題目
+    val app = cramApp()
+    LaunchedEffect(note.content) { if (note.content.contains("```quiz")) repo.syncQuizzes(note.id) }
+    val quizQuestions by remember(note.quizBankId) {
+        note.quizBankId?.let { app.repository.observeQuestions(it) } ?: kotlinx.coroutines.flow.flowOf(emptyList())
+    }.collectAsState(initial = emptyList())
+    val sectionQuiz = quizQuestions.groupBy { it.chapter }
+    val startSectionQuiz: (String) -> Unit = { section ->
+        val ids = sectionQuiz[section].orEmpty().sortedBy { it.orderInBank }.map { it.id }
+        if (ids.isNotEmpty()) onStartQuiz(com.cramtool.app.QuizRequest("$section · 小測驗", ids, lessonNoteId = note.id))
+    }
+    // 捲動模式：找出每個 quiz 區塊屬於哪一節
+    val quizSectionOf = remember(pages) { pages.flatMap { p -> p.blocks.filterIsInstance<MdBlock.Quiz>().map { it.raw to p.title } }.toMap() }
 
     var menu by remember { mutableStateOf(false) }
     var showFont by remember { mutableStateOf(false) }
@@ -186,8 +200,8 @@ private fun ReaderHost(note: NoteEntity, onBack: () -> Unit, onEdit: (Long) -> U
     val chrome = ReaderChrome(fullscreen = fullscreen, barVisible = barVisible, onTapContent = { barVisible = !barVisible })
     when {
         isPdf -> PdfReader(note, onBack, actions, chrome)
-        paged -> LessonReader(note, pages, scale, onBack, actions, chrome)
-        else -> ScrollReader(note, blocks, scale, onBack, actions, chrome)
+        paged -> LessonReader(note, pages, scale, onBack, actions, chrome, sectionQuiz, startSectionQuiz)
+        else -> ScrollReader(note, blocks, scale, onBack, actions, chrome) { q -> quizSectionOf[q.raw]?.let(startSectionQuiz) }
     }
 
     if (showFont) {
@@ -238,6 +252,7 @@ private fun ScrollReader(
     onBack: () -> Unit,
     actions: @Composable RowScope.() -> Unit,
     chrome: ReaderChrome,
+    onStartQuiz: (MdBlock.Quiz) -> Unit = {},
 ) {
     val app = cramApp()
     val repo = app.notes
@@ -287,7 +302,7 @@ private fun ScrollReader(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = tail),
                 ) {
-                    itemsIndexed(blocks) { _, b -> MdBlockView(b, scale) }
+                    itemsIndexed(blocks) { _, b -> MdBlockView(b, scale, onStartQuiz = onStartQuiz) }
                 }
             }
         }

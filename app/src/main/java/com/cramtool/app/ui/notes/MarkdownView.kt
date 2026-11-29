@@ -35,7 +35,7 @@ import com.cramtool.app.notes.MdBlock
 
 /** 把一個區塊畫出來。scale = 使用者調整的字體倍率 */
 @Composable
-fun MdBlockView(block: MdBlock, scale: Float, modifier: Modifier = Modifier) {
+fun MdBlockView(block: MdBlock, scale: Float, modifier: Modifier = Modifier, onStartQuiz: ((MdBlock.Quiz) -> Unit)? = null) {
     val t = MaterialTheme.typography
     val scheme = MaterialTheme.colorScheme
     val codeBg = scheme.surfaceVariant
@@ -97,6 +97,7 @@ fun MdBlockView(block: MdBlock, scale: Float, modifier: Modifier = Modifier) {
         is MdBlock.Table -> TableView(block, body, codeBg, modifier)
         MdBlock.Rule -> HorizontalDivider(modifier.padding(vertical = 12.dp))
         is MdBlock.Image -> ImageBlock(block, modifier)
+        is MdBlock.Quiz -> QuizCard(block, onStartQuiz, modifier)
     }
 }
 
@@ -176,5 +177,30 @@ fun inline(src: String, codeBg: Color): AnnotatedString = buildAnnotatedString {
             else -> false
         }
         if (!handled) { append(c); i++ }
+    }
+}
+
+/** 小節小測驗卡片：顯示題數；有 [onStart] 時可直接開始 */
+@Composable
+private fun QuizCard(block: MdBlock.Quiz, onStart: ((MdBlock.Quiz) -> Unit)?, modifier: Modifier) {
+    val count = androidx.compose.runtime.remember(block.raw) {
+        runCatching { com.cramtool.app.importer.QuestionParser.parse(block.raw).questions.size }.getOrDefault(0)
+    }
+    androidx.compose.material3.Card(
+        modifier.padding(vertical = 8.dp).fillMaxWidth(),
+        colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
+    ) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("📝 本節小測驗", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    if (count == 0) "題目格式有誤，請檢查 ```quiz 區塊" else "$count 題 · 讀完後測驗一下",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            if (onStart != null && count > 0) {
+                androidx.compose.material3.Button(onClick = { onStart(block) }) { Text("開始") }
+            }
+        }
     }
 }

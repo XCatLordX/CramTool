@@ -91,6 +91,12 @@ class NoteRepository(private val context: Context, private val db: AppDatabase) 
     }
 
     suspend fun renameNote(id: Long, title: String) = dao.renameNote(id, title)
+
+    /** 把筆記中的 ```quiz 小測驗同步成題庫；回傳題目數 */
+    suspend fun syncQuizzes(noteId: Long): Int {
+        val n = dao.getNote(noteId) ?: return 0
+        return com.cramtool.app.notes.NoteQuizSync.sync(db, n).second
+    }
     suspend fun moveNote(id: Long, folderId: Long?) = dao.moveNote(id, folderId)
     suspend fun deleteNote(id: Long) {
         val files = dao.sourcePathsOf(listOf(id))
