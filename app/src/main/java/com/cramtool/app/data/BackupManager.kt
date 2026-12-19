@@ -94,6 +94,7 @@ class BackupManager(
         "soundStyle" to settings.soundStyle.value.name,
         "soundVolume" to settings.soundVolume.value.toString(),
         "hapticsEnabled" to settings.hapticsEnabled.value.toString(),
+        "shuffleOptions" to settings.shuffleOptions.value.toString(),
         "masteryThreshold" to repo.masteryThreshold.value.toString(),
         "fontScale" to notes.fontScale.value.toString(),
     )
@@ -105,6 +106,7 @@ class BackupManager(
         m["soundStyle"]?.let { v -> SoundStyle.entries.firstOrNull { it.name == v }?.let(settings::setSoundStyle) }
         m["soundVolume"]?.toFloatOrNull()?.let(settings::setSoundVolume)
         m["hapticsEnabled"]?.toBooleanStrictOrNull()?.let(settings::setHapticsEnabled)
+        m["shuffleOptions"]?.toBooleanStrictOrNull()?.let(settings::setShuffleOptions)
         m["masteryThreshold"]?.toIntOrNull()?.takeIf { it in 1..10 }?.let(repo::setMasteryThreshold)
         m["fontScale"]?.toFloatOrNull()?.let(notes::setFontScale)
     }

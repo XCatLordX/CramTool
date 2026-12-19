@@ -16,8 +16,8 @@ android {
         applicationId = "com.cramtool.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "0.10.0"
+        versionCode = 13
+        versionName = "0.10.1"
     }
 
     // 正式簽章：優先讀環境變數（GitHub Actions），否則讀專案根目錄的 keystore.properties（已加入 .gitignore）

@@ -87,6 +87,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     val style by s.soundStyle.collectAsState()
     val volume by s.soundVolume.collectAsState()
     val haptics by s.hapticsEnabled.collectAsState()
+    val shuffleOpts by s.shuffleOptions.collectAsState()
     val customOk by s.customCorrect.collectAsState()
     val customBad by s.customWrong.collectAsState()
     val mastery by app.repository.masteryThreshold.collectAsState()
@@ -263,6 +264,11 @@ fun SettingsScreen(onBack: () -> Unit) {
 
             // ---------------- 刷題與閱讀 ----------------
             item { Section("刷題與閱讀") }
+            item {
+                SwitchRow("打亂選項順序", "每次出現同一題時，選項換到不同位置（含「以上皆是」等的題目維持原順序）", shuffleOpts) {
+                    s.setShuffleOptions(it)
+                }
+            }
             item {
                 ListItem(
                     headlineContent = { Text("錯題熟練門檻") },

@@ -49,6 +49,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.cramtool.app.QuizRequest
 import com.cramtool.app.data.QuestionEntity
@@ -232,7 +233,8 @@ private val EXAM_LIMITS = listOf(0, 10, 20, 30, 45, 60, 90)
 private fun ExamSetupDialog(count: Int, onDismiss: () -> Unit, onStart: (limitMin: Int, shuffleOptions: Boolean) -> Unit) {
     // 預設：每題約 1 分鐘，取最接近的選項
     var limit by rememberSaveable { mutableStateOf(EXAM_LIMITS.drop(1).minBy { kotlin.math.abs(it - count) }) }
-    var shuffleOptions by rememberSaveable { mutableStateOf(true) }
+    val app = LocalContext.current.applicationContext as com.cramtool.app.CramApp
+    var shuffleOptions by rememberSaveable { mutableStateOf(app.settings.shuffleOptions.value) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("模擬考設定") },

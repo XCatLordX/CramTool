@@ -57,7 +57,9 @@ class ExamViewModel(private val app: CramApp) : ViewModel() {
             questions.forEach { q ->
                 val n = q.options.size
                 optionOrder[q.id] = if (req?.shuffleOptions == true && (q.type == QuestionType.SINGLE || q.type == QuestionType.MULTIPLE))
-                    (0 until n).shuffled() else (0 until n).toList()
+                    com.cramtool.app.importer.OptionShuffle.order(q.options, avoid = com.cramtool.app.SessionStore.lastOptionOrder[q.id])
+                        .also { com.cramtool.app.SessionStore.lastOptionOrder[q.id] = it }
+                else (0 until n).toList()
             }
             loading = false
             // 計時器（用實際時間計算，切到背景再回來也準確）

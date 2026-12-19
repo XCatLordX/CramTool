@@ -34,6 +34,8 @@ object SessionStore {
     val pendingDocument = MutableStateFlow<android.net.Uri?>(null)
     /** 小節小測驗做完按「繼續下一節」：記下筆記 id，閱讀器回來後翻到下一節 */
     val lessonAdvance = MutableStateFlow<Long?>(null)
+    /** 每題上次顯示的選項順序：下次出題時避開，確保位置有變 */
+    val lastOptionOrder = mutableMapOf<Long, List<Int>>()
 
     /** 分享進來的文字看起來像題庫 JSON 嗎？否則當作筆記 */
     fun looksLikeQuestionBank(text: String): Boolean {
