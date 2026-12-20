@@ -93,6 +93,11 @@ final class CramToolUITests: XCTestCase {
         app.tabBars.buttons["錯題本"].tap()
         waitFor(text("二分搜尋"))
         shot("08_wrongbook")
+
+        // 統計頁有今天的作答
+        app.tabBars.buttons["統計"].tap()
+        waitFor(text("今日作答"))
+        shot("08b_stats_with_data")
     }
 
     func testMockExam() throws {
@@ -107,7 +112,10 @@ final class CramToolUITests: XCTestCase {
         app.buttons["題號總覽"].tap()
         waitFor(text("已作答"))
         shot("10_exam_overview")
-        app.swipeDown()
+        // 點題號會關閉總覽並跳到該題
+        app.buttons["1"].tap()
+        XCTAssertTrue(app.navigationBars.buttons["交卷"].waitForExistence(timeout: 5))
+        sleep(1)
         app.navigationBars.buttons["交卷"].tap()
         waitFor(app.alerts.buttons["交卷"]).tap()
         waitFor(text("模擬考成績"))

@@ -33,11 +33,10 @@ struct StatsView: View {
                                     .cornerRadius(3)
                             }
                             .chartYScale(domain: 0...StatsCalc.niceMax(bars.map(\.total).max() ?? 0))
-                            .chartXAxis { AxisMarks(values: .stride(by: 1)) { v in
-                                if let s = v.as(String.self), bars.firstIndex(where: { String($0.day.suffix(5)) == s }).map({ $0 % 3 == 1 }) == true {
-                                    AxisValueLabel(s)
-                                }
-                            } }
+                            .chartXAxis {
+                                // 每 3 天標一次日期，避免擠在一起
+                                AxisMarks(values: bars.enumerated().filter { $0.offset % 3 == 1 }.map { String($0.element.day.suffix(5)) })
+                            }
                             .frame(height: 160)
                         }
                     }
