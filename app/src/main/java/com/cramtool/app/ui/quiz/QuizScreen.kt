@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import com.cramtool.app.importer.OptionShuffle
 import com.cramtool.app.QuizRequest
 import com.cramtool.app.SessionStore
 import com.cramtool.app.data.QuestionEntity
@@ -162,9 +163,11 @@ private fun QuestionBody(vm: QuizViewModel, q: QuestionEntity) {
     when (q.type) {
         QuestionType.SINGLE, QuestionType.MULTIPLE, QuestionType.TRUE_FALSE -> {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                q.options.forEachIndexed { i, opt ->
+                val order = vm.optionOrder[q.id] ?: q.options.indices.toList()
+                order.forEachIndexed { display, i ->
+                    val opt = q.options.getOrElse(i) { "" }
                     OptionRow(
-                        letter = if (q.type == QuestionType.TRUE_FALSE) null else ('A' + i).toString(),
+                        letter = if (q.type == QuestionType.TRUE_FALSE) null else ('A' + display).toString(),
                         text = opt,
                         selected = i in vm.selected,
                         revealed = vm.revealed,
@@ -248,11 +251,11 @@ private fun Feedback(vm: QuizViewModel, q: QuestionEntity) {
                 color = color, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
             )
             if (q.type == QuestionType.SHORT || q.type == QuestionType.FILL || c == false) {
-                AnswerText(q, Modifier.padding(top = 6.dp))
+                AnswerText(q, Modifier.padding(top = 6.dp), vm.optionOrder[q.id])
             }
             if (q.explanation.isNotBlank()) {
                 Text("解析", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 10.dp))
-                Text(q.explanation, style = MaterialTheme.typography.bodyMedium)
+                Text(explanationFor(q, vm.optionOrder[q.id]), style = MaterialTheme.typography.bodyMedium)
             }
         }
     }
@@ -287,12 +290,20 @@ private fun BottomActions(vm: QuizViewModel, q: QuestionEntity, modifier: Modifi
     }
 }
 
-/** 顯示正確答案文字（瀏覽／錯題本共用） */
+/** 選項被打亂時，解析裡的 (A)、選項 B 等字母也換成畫面上的字母 */
+fun explanationFor(q: QuestionEntity, order: List<Int>?): String =
+    OptionShuffle.remapLetters(q.explanation, order, q.options.size)
+
+/**
+ * 顯示正確答案文字（瀏覽／錯題本共用）。
+ * [order] = 本次顯示的選項順序（order[顯示位置] = 原始索引），字母依畫面上的位置顯示。
+ */
 @Composable
-fun AnswerText(q: QuestionEntity, modifier: Modifier = Modifier) {
+fun AnswerText(q: QuestionEntity, modifier: Modifier = Modifier, order: List<Int>? = null) {
     val text = when (q.type) {
         QuestionType.SINGLE, QuestionType.MULTIPLE ->
-            q.correctIndices.sorted().joinToString("、") { "(${'A' + it}) ${q.options.getOrElse(it) { "" }}" }
+            q.correctIndices.sortedBy { OptionShuffle.displayLetter(it, order) }
+                .joinToString("、") { "(${OptionShuffle.displayLetter(it, order)}) ${q.options.getOrElse(it) { "" }}" }
         QuestionType.TRUE_FALSE -> q.correctIndices.firstOrNull()?.let { q.options.getOrNull(it) }.orEmpty()
         QuestionType.FILL -> q.answers.joinToString(" ／ ")
         QuestionType.SHORT -> q.answers.joinToString("\n")
@@ -305,23 +316,24 @@ fun AnswerText(q: QuestionEntity, modifier: Modifier = Modifier) {
 
 /** 選項＋答案＋解析的完整展開 */
 @Composable
-fun AnswerReveal(q: QuestionEntity, modifier: Modifier = Modifier) {
+fun AnswerReveal(q: QuestionEntity, modifier: Modifier = Modifier, order: List<Int>? = null) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (q.type == QuestionType.SINGLE || q.type == QuestionType.MULTIPLE) {
-            q.options.forEachIndexed { i, o ->
+            (order ?: q.options.indices.toList()).forEachIndexed { display, i ->
+                val o = q.options.getOrElse(i) { "" }
                 val ok = i in q.correctIndices
                 Text(
-                    "(${'A' + i}) $o" + if (ok) "  ✓" else "",
+                    "(${'A' + display}) $o" + if (ok) "  ✓" else "",
                     color = if (ok) CorrectGreen else MaterialTheme.colorScheme.onSurface,
                     fontWeight = if (ok) FontWeight.Bold else FontWeight.Normal,
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
         }
-        AnswerText(q, Modifier.padding(top = 4.dp))
+        AnswerText(q, Modifier.padding(top = 4.dp), order)
         if (q.explanation.isNotBlank()) {
             Text("解析", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 6.dp))
-            Text(q.explanation, style = MaterialTheme.typography.bodyMedium)
+            Text(explanationFor(q, order), style = MaterialTheme.typography.bodyMedium)
         }
     }
 }
@@ -386,7 +398,7 @@ private fun ResultView(vm: QuizViewModel, onExit: () -> Unit, onRestart: (QuizRe
                             Text(r.question.chapter, style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(r.question.stem, style = MaterialTheme.typography.bodyLarge)
-                            AnswerReveal(r.question, Modifier.padding(top = 8.dp))
+                            AnswerReveal(r.question, Modifier.padding(top = 8.dp), vm.optionOrder[r.question.id])
                         }
                     }
                 }

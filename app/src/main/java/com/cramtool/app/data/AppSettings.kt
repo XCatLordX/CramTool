@@ -64,10 +64,15 @@ class AppSettings(context: Context) {
     val showDeviceEvents: StateFlow<Boolean> = showEvents.first
     fun setShowDeviceEvents(v: Boolean) = showEvents.second(v)
 
+    /** 刷題時每次打亂選擇題的選項順序 */
+    private val shuffleOpt = pref(prefs.getBoolean(K_SHUFFLE_OPTIONS, true)) { prefs.edit().putBoolean(K_SHUFFLE_OPTIONS, it).apply() }
+    val shuffleOptions: StateFlow<Boolean> = shuffleOpt.first
+    fun setShuffleOptions(v: Boolean) = shuffleOpt.second(v)
+
     fun resetAll() {
         setThemeMode(ThemeMode.SYSTEM); setDynamicColor(true)
         setSoundEnabled(true); setSoundStyle(SoundStyle.BRIGHT); setSoundVolume(0.8f); setHapticsEnabled(true)
-        setCustomCorrect(null); setCustomWrong(null)
+        setCustomCorrect(null); setCustomWrong(null); setShuffleOptions(true)
     }
 
     companion object {
@@ -80,6 +85,7 @@ class AppSettings(context: Context) {
         private const val K_CUSTOM_OK = "sound_custom_correct"
         private const val K_CUSTOM_BAD = "sound_custom_wrong"
         private const val K_CAL_ID = "plan_calendar_id"
+        private const val K_SHUFFLE_OPTIONS = "shuffle_options"
         private const val K_SHOW_EVENTS = "plan_show_device_events"
 
         private inline fun <reified E : Enum<E>> enumOr(name: String?, default: E): E =

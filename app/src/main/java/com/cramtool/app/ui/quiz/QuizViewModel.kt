@@ -15,6 +15,7 @@ import com.cramtool.app.SessionStore
 import com.cramtool.app.data.QuestionEntity
 import com.cramtool.app.data.QuestionType
 import com.cramtool.app.importer.Grader
+import com.cramtool.app.importer.OptionShuffle
 import kotlinx.coroutines.launch
 
 data class AnswerRecord(val question: QuestionEntity, val correct: Boolean)
@@ -41,6 +42,8 @@ class QuizViewModel(private val app: CramApp) : ViewModel() {
 
     val starred = mutableStateMapOf<Long, Boolean>()
     val inWrongBook = mutableStateMapOf<Long, Boolean>()
+    /** 題目 id → 選項顯示順序（order[顯示位置] = 原始索引）；沒有的題目照原順序 */
+    val optionOrder = mutableStateMapOf<Long, List<Int>>()
 
     private var committed = false
 
@@ -48,9 +51,15 @@ class QuizViewModel(private val app: CramApp) : ViewModel() {
         viewModelScope.launch {
             val ids = request?.questionIds.orEmpty()
             questions = repo.getQuestionsByIds(ids)
+            val shuffle = app.settings.shuffleOptions.value
             questions.forEach {
                 starred[it.id] = it.starred
                 inWrongBook[it.id] = it.inWrongBook
+                if (shuffle && (it.type == QuestionType.SINGLE || it.type == QuestionType.MULTIPLE)) {
+                    val o = OptionShuffle.order(it.options, avoid = SessionStore.lastOptionOrder[it.id])
+                    optionOrder[it.id] = o
+                    SessionStore.lastOptionOrder[it.id] = o
+                }
             }
             loading = false
         }

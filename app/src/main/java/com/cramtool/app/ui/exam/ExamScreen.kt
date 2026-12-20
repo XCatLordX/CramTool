@@ -63,6 +63,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.cramtool.app.importer.OptionShuffle
 import com.cramtool.app.QuizRequest
 import com.cramtool.app.data.QuestionEntity
 import com.cramtool.app.data.QuestionType
@@ -411,7 +412,7 @@ private fun ReviewCard(number: Int, item: ExamItem, vm: ExamViewModel) {
             }
             Text(q.stem, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(vertical = 4.dp))
             Text("你的答案：" + userAnswer(q, vm), style = MaterialTheme.typography.bodyMedium, color = color)
-            AnswerReveal(q, Modifier.padding(top = 6.dp))
+            AnswerReveal(q, Modifier.padding(top = 6.dp), vm.optionOrder[q.id])
         }
     }
 }
@@ -419,5 +420,9 @@ private fun ReviewCard(number: Int, item: ExamItem, vm: ExamViewModel) {
 private fun userAnswer(q: QuestionEntity, vm: ExamViewModel): String = when (q.type) {
     QuestionType.FILL, QuestionType.SHORT -> vm.texts[q.id].orEmpty().ifBlank { "（未作答）" }
     QuestionType.TRUE_FALSE -> vm.selected[q.id]?.firstOrNull()?.let { q.options.getOrNull(it) } ?: "（未作答）"
-    else -> vm.selected[q.id].orEmpty().sorted().joinToString("、") { "(${'A' + it}) ${q.options.getOrElse(it) { "" }}" }.ifBlank { "（未作答）" }
+    else -> {
+        val order = vm.optionOrder[q.id]
+        vm.selected[q.id].orEmpty().sortedBy { OptionShuffle.displayLetter(it, order) }
+            .joinToString("、") { "(${OptionShuffle.displayLetter(it, order)}) ${q.options.getOrElse(it) { "" }}" }.ifBlank { "（未作答）" }
+    }
 }
