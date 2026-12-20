@@ -28,14 +28,17 @@ struct StatsView: View {
                             Text("還沒有作答紀錄").foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 120)
                         } else {
                             Chart(bars, id: \.day) { b in
-                                BarMark(x: .value("日期", String(b.day.suffix(5))), y: .value("題數", b.total))
+                                BarMark(x: .value("日期", dayDate(b.day), unit: .day), y: .value("題數", b.total))
                                     .foregroundStyle(Color.accentColor)
                                     .cornerRadius(3)
                             }
                             .chartYScale(domain: 0...StatsCalc.niceMax(bars.map(\.total).max() ?? 0))
                             .chartXAxis {
                                 // 每 3 天標一次日期，避免擠在一起
-                                AxisMarks(values: bars.enumerated().filter { $0.offset % 3 == 1 }.map { String($0.element.day.suffix(5)) })
+                                AxisMarks(values: .stride(by: .day, count: 3)) { _ in
+                                    AxisGridLine()
+                                    AxisValueLabel(format: .dateTime.month(.defaultDigits).day(), centered: true)
+                                }
                             }
                             .frame(height: 160)
                         }
@@ -104,6 +107,14 @@ struct StatsView: View {
             .navigationTitle("學習統計")
         }
     }
+}
+
+/// yyyy-MM-dd → 當天中午（避免時區邊界）
+private func dayDate(_ key: String) -> Date {
+    let f = DateFormatter()
+    f.locale = Locale(identifier: "en_US_POSIX")
+    f.dateFormat = "yyyy-MM-dd HH:mm"
+    return f.date(from: key + " 12:00") ?? Date()
 }
 
 private struct Tile: View {
