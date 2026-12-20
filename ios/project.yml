@@ -1,0 +1,56 @@
+name: CramTool
+options:
+  bundleIdPrefix: com.cramtool
+  deploymentTarget:
+    iOS: "17.0"
+  developmentLanguage: zh-Hant
+packages:
+  CramCore:
+    path: CramCore
+targets:
+  CramTool:
+    type: application
+    platform: iOS
+    sources:
+      - path: CramTool
+      - path: ../samples/sample_bank.json
+        buildPhase: resources
+    dependencies:
+      - package: CramCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.cramtool.ios
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: CramTool
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.education
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+  CramToolUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [CramToolUITests]
+    dependencies:
+      - target: CramTool
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.cramtool.ios.uitests
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: CramTool
+schemes:
+  CramTool:
+    build:
+      targets:
+        CramTool: all
+    test:
+      targets:
+        - CramToolUITests

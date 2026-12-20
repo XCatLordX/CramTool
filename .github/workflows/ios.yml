@@ -1,0 +1,79 @@
+name: iOS
+
+on:
+  push:
+    paths: ['ios/**', 'samples/**', '.github/workflows/ios.yml']
+  pull_request:
+    paths: ['ios/**', 'samples/**', '.github/workflows/ios.yml']
+  workflow_dispatch:
+
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Core tests (CramCore)
+        working-directory: ios/CramCore
+        run: swift test 2>&1 | tail -40
+      - name: Generate Xcode project
+        working-directory: ios
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Pick simulator
+        id: sim
+        run: |
+          xcodebuild -version
+          ID=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']
+          c=[x for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')]
+          pref=[x for x in c if x['name'] in ('iPhone 16','iPhone 16 Pro','iPhone 15')]
+          print((pref or c)[0]['udid'])")
+          echo "id=$ID" >> "$GITHUB_OUTPUT"
+          xcrun simctl list devices | grep "$ID"
+      - name: Build and UI test on simulator
+        working-directory: ios
+        run: |
+          mkdir -p build
+          set +e
+          xcodebuild test -project CramTool.xcodeproj -scheme CramTool \
+            -destination "id=${{ steps.sim.outputs.id }}" -resultBundlePath build/Tests.xcresult \
+            CODE_SIGNING_ALLOWED=NO > build/xcodebuild.log 2>&1
+          status=$?
+          grep -E "error:|Test Case|\*\* (BUILD|TEST)" build/xcodebuild.log | head -200
+          exit $status
+      - name: Print errors
+        if: failure()
+        working-directory: ios
+        run: grep -E "error:|XCTAssert|Failed|failed" build/xcodebuild.log | head -100 || true
+      - name: Export screenshots
+        if: always()
+        working-directory: ios
+        run: |
+          mkdir -p build/shots
+          xcrun xcresulttool export attachments --path build/Tests.xcresult --output-path build/shots 2>&1 | tail -3 || true
+          ls build/shots | head -50
+          # 縮小後以 base64 印到紀錄中（artifact 下載不便時也能檢查畫面）
+          cd build/shots
+          python3 - <<'PY'
+          import json, os, subprocess, base64
+          m = json.load(open('manifest.json')) if os.path.exists('manifest.json') else []
+          for t in m:
+              for a in t.get('attachments', []):
+                  name = a.get('suggestedHumanReadableName', a['exportedFileName'])
+                  src = a['exportedFileName']
+                  subprocess.run(['sips', '-Z', '760', '-s', 'format', 'jpeg', '-s', 'formatOptions', '55', src, '--out', 'small.jpg'], capture_output=True)
+                  b = base64.b64encode(open('small.jpg', 'rb').read()).decode()
+                  print(f"SHOT-BEGIN {name}")
+                  for i in range(0, len(b), 4000): print(b[i:i+4000])
+                  print("SHOT-END")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-test-results
+          path: |
+            ios/build/shots/
+            ios/build/xcodebuild.log
