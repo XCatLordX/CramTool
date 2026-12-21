@@ -45,5 +45,7 @@ class CramApp : Application() {
         plans = PlanRepository(db, calendarSync, settings)
         // 清掉沒有筆記引用的匯入檔（例如「取代」還原後留下的舊檔）
         appScope.launch { runCatching { notes.cleanupOrphanFiles() } }
+        // 同步到日曆的計畫一律不響鈴：清掉舊版加上的提醒，以及 Google 日曆自動套用的預設通知
+        appScope.launch { runCatching { plans.silenceCalendarReminders() } }
     }
 }

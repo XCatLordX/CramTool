@@ -57,17 +57,24 @@ class CalendarSync(private val context: Context) {
             val id = if (existing != null &&
                 cr.update(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, existing), values, null, null) > 0
             ) existing else cr.insert(CalendarContract.Events.CONTENT_URI, values)?.let { ContentUris.parseId(it) } ?: return null
-            // 提醒：先清掉舊的再依設定新增
+            // 不加任何提醒（避免日曆 App 響鈴），舊版建立的提醒也一併清掉
             cr.delete(CalendarContract.Reminders.CONTENT_URI, "${CalendarContract.Reminders.EVENT_ID} = ?", arrayOf(id.toString()))
-            plan.reminderMinutes?.let { m ->
-                cr.insert(CalendarContract.Reminders.CONTENT_URI, ContentValues().apply {
-                    put(CalendarContract.Reminders.EVENT_ID, id)
-                    put(CalendarContract.Reminders.MINUTES, m)
-                    put(CalendarContract.Reminders.METHOD, CalendarContract.Reminders.METHOD_ALERT)
-                })
-            }
             id
         }.getOrNull()
+    }
+
+    /**
+     * 清掉這些事件的所有提醒。Google 日曆同步時可能套上日曆的「預設通知」，
+     * 所以每次開 App 都再清一次；本機刪除後會同步回 Google，之後就不會再響。
+     */
+    fun silence(eventIds: Collection<Long>) {
+        if (!hasPermission() || eventIds.isEmpty()) return
+        runCatching {
+            val inList = eventIds.joinToString(",")
+            cr.delete(CalendarContract.Reminders.CONTENT_URI, "${CalendarContract.Reminders.EVENT_ID} IN ($inList)", null)
+            val off = ContentValues().apply { put(CalendarContract.Events.HAS_ALARM, 0) }
+            eventIds.forEach { cr.update(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, it), off, null, null) }
+        }
     }
 
     fun delete(eventId: Long) {
@@ -124,7 +131,7 @@ class CalendarSync(private val context: Context) {
                 put(CalendarContract.Events.ALL_DAY, 0)
                 put(CalendarContract.Events.EVENT_TIMEZONE, zone.id)
             }
-            put(CalendarContract.Events.HAS_ALARM, if (plan.reminderMinutes != null) 1 else 0)
+            put(CalendarContract.Events.HAS_ALARM, 0)
         }
     }
 }

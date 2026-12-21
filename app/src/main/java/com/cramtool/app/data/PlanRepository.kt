@@ -31,6 +31,11 @@ class PlanRepository(private val db: AppDatabase, private val sync: CalendarSync
         return id to synced
     }
 
+    /** 把所有已同步行程的日曆提醒關掉（開 App 時執行） */
+    suspend fun silenceCalendarReminders() {
+        sync.silence(dao.getAll().mapNotNull { it.calendarEventId })
+    }
+
     suspend fun setDone(plan: PlanEntity, done: Boolean) = dao.update(plan.copy(done = done))
 
     suspend fun delete(plan: PlanEntity) {

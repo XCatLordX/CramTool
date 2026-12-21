@@ -57,7 +57,7 @@ class CalendarTest {
         assertEquals("Asia/Taipei", timed.getAsString(CalendarContract.Events.EVENT_TIMEZONE))
     }
 
-    @Test fun saveWithSyncWritesEventAndReminder() = runBlocking {
+    @Test fun saveWithSyncWritesEventWithoutReminder() = runBlocking {
         val app = RuntimeEnvironment.getApplication() as CramApp
         Shadows.shadowOf(app).grantPermissions(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
         app.settings.setCalendarId(3)
@@ -66,7 +66,14 @@ class CalendarTest {
         assertNotNull(app.plans.get(id)!!.calendarEventId)
         val inserts = Shadows.shadowOf(app.contentResolver).insertStatements
         assertTrue(inserts.any { it.uri == CalendarContract.Events.CONTENT_URI && it.contentValues.getAsString(CalendarContract.Events.TITLE).contains("報告截止") })
-        assertTrue(inserts.any { it.uri == CalendarContract.Reminders.CONTENT_URI && it.contentValues.getAsInteger(CalendarContract.Reminders.MINUTES) == 1440 })
+        // 不會響鈴：不建立任何提醒，且事件標記為無提醒
+        assertTrue(inserts.none { it.uri == CalendarContract.Reminders.CONTENT_URI })
+        val ev = inserts.first { it.uri == CalendarContract.Events.CONTENT_URI }
+        assertEquals(0, ev.contentValues.getAsInteger(CalendarContract.Events.HAS_ALARM))
+        // 清除提醒：刪掉這個事件的提醒
+        app.plans.silenceCalendarReminders()
+        val deletes = Shadows.shadowOf(app.contentResolver).deleteStatements
+        assertTrue(deletes.any { it.uri == CalendarContract.Reminders.CONTENT_URI && it.where.contains("IN (") })
     }
 
     @Test fun saveWithoutPermissionReportsFailure() = runBlocking {
