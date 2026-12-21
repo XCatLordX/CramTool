@@ -83,6 +83,8 @@ fun SettingsScreen(onBack: () -> Unit) {
 
     val theme by s.themeMode.collectAsState()
     val dynamic by s.dynamicColor.collectAsState()
+    val themeColor by s.themeColor.collectAsState()
+    val pureBlack by s.pureBlack.collectAsState()
     val soundOn by s.soundEnabled.collectAsState()
     val style by s.soundStyle.collectAsState()
     val volume by s.soundVolume.collectAsState()
@@ -187,11 +189,12 @@ fun SettingsScreen(onBack: () -> Unit) {
                     }
                 }
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                item {
-                    SwitchRow("依桌布配色", "使用 Android 12 以上的 Material You 動態色彩", dynamic) { s.setDynamicColor(it) }
-                }
+            item {
+                ThemeColorPicker(theme, dynamic, themeColor,
+                    onDynamic = { s.setDynamicColor(true) },
+                    onColor = { s.setThemeColor(it); s.setDynamicColor(false) })
             }
+            item { SwitchRow("純黑深色模式", "深色模式時背景改成全黑，OLED 螢幕更省電", pureBlack) { s.setPureBlack(it) } }
 
             // ---------------- 音效與震動 ----------------
             item { Section("音效與震動") }

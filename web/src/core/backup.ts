@@ -1,6 +1,6 @@
 import type { Library, LibraryData, Plan } from './library'
 import { newQuestion } from './library'
-import type { QuestionType, ThemeMode } from './models'
+import { THEME_COLORS, type QuestionType, type ThemeColor, type ThemeMode } from './models'
 import { isObj } from './lenientJson'
 
 // 備份檔格式（JSON）——與 Android、iOS 版完全相同，三邊可以互相還原。
@@ -58,6 +58,7 @@ export function exportBackup(d: LibraryData, appVersion: string): BackupFile {
     settings: {
       themeMode: d.settings.theme, soundEnabled: String(d.settings.soundEnabled), hapticsEnabled: String(d.settings.hapticsEnabled),
       shuffleOptions: String(d.settings.shuffleOptions), masteryThreshold: String(d.settings.masteryThreshold), fontScale: String(d.settings.fontScale),
+      themeColor: d.settings.themeColor, pureBlack: String(d.settings.pureBlack), quizCount: String(d.settings.quizCount),
     },
   }
 }
@@ -139,6 +140,9 @@ export function restoreBackup(lib: Library, f: BackupFile, replace: boolean) {
     const so = bool(s.shuffleOptions); if (so !== undefined) d.settings.shuffleOptions = so
     const mt = parseInt(s.masteryThreshold, 10); if (mt >= 1 && mt <= 10) d.settings.masteryThreshold = mt
     const fs = parseFloat(s.fontScale); if (fs >= 0.5 && fs <= 3) d.settings.fontScale = fs
+    if (s.themeColor in THEME_COLORS) d.settings.themeColor = s.themeColor as ThemeColor
+    const pb = bool(s.pureBlack); if (pb !== undefined) d.settings.pureBlack = pb
+    const qc = parseInt(s.quizCount, 10); if (qc >= 0) d.settings.quizCount = qc
   }
   lib.apply(d)
   lib.changed()

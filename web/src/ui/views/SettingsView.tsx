@@ -3,7 +3,7 @@ import { Header, Toggle, Segmented, confirmDialog, alertDialog } from '../common
 import { lib, useLib, downloadText, pickTextFile, toast, APP_VERSION, cue } from '../store'
 import { exportBackup, decodeBackup, restoreBackup, backupSummary, BackupError } from '../../core/backup'
 import { emptyData } from '../../core/library'
-import type { ThemeMode } from '../../core/models'
+import { THEME_COLORS, type ThemeColor, type ThemeMode } from '../../core/models'
 
 const BACKUP_KEY = 'last-backup-at'
 
@@ -60,6 +60,21 @@ export function SettingsView() {
           <label className="label">主題</label>
           <Segmented<ThemeMode> label="主題" value={s.theme} onChange={v => lib.setSettings({ theme: v })}
             options={[{ value: 'SYSTEM', label: '跟隨系統' }, { value: 'LIGHT', label: '淺色' }, { value: 'DARK', label: '深色' }]} />
+          <label className="label">主題色</label>
+          <div className="swatches" role="radiogroup" aria-label="主題色">
+            {(Object.keys(THEME_COLORS) as ThemeColor[]).map(k => {
+              const c = THEME_COLORS[k]
+              const dark = s.theme === 'DARK' || (s.theme === 'SYSTEM' && matchMedia('(prefers-color-scheme: dark)').matches)
+              return (
+                <button key={k} className="swatch" role="radio" aria-checked={s.themeColor === k} aria-label={`主題色：${c.label}`}
+                  onClick={() => lib.setSettings({ themeColor: k })}>
+                  <span className="dot-lg" style={{ background: dark ? c.dark : c.light }}>{s.themeColor === k ? '✓' : ''}</span>
+                  {c.label}
+                </button>
+              )
+            })}
+          </div>
+          <Toggle label="純黑深色模式" hint="深色模式時背景改成全黑，OLED 螢幕更省電" checked={s.pureBlack} onChange={v => lib.setSettings({ pureBlack: v })} />
           <label className="label" htmlFor="font">閱讀字體大小：{Math.round(s.fontScale * 100)}%</label>
           <input id="font" type="range" min={0.8} max={1.6} step={0.05} value={s.fontScale} onChange={e => lib.setSettings({ fontScale: Number(e.target.value) })} />
         </div>

@@ -2,6 +2,7 @@ import { useEffect, type ReactNode } from 'react'
 import { go, useRoute, useWide, useLib } from './store'
 import { DialogHost, ToastHost } from './common'
 import { Icon } from './icons'
+import { THEME_COLORS } from '../core/models'
 import { HomeView } from './views/HomeView'
 import { ImportView } from './views/ImportView'
 import { BankView, BrowseView } from './views/BankView'
@@ -37,6 +38,15 @@ export function App() {
   const wide = useWide()
   const lib = useLib()
   const theme = lib.settings.theme
+
+  const { themeColor, pureBlack } = lib.settings
+  useEffect(() => {
+    const root = document.documentElement
+    const c = THEME_COLORS[themeColor] ?? THEME_COLORS.INDIGO
+    root.style.setProperty('--accent-light', c.light)
+    root.style.setProperty('--accent-dark', c.dark)
+    if (pureBlack) root.setAttribute('data-black', ''); else root.removeAttribute('data-black')
+  }, [themeColor, pureBlack])
 
   useEffect(() => {
     const root = document.documentElement

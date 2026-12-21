@@ -6,6 +6,19 @@ import kotlinx.coroutines.flow.StateFlow
 
 enum class ThemeMode(val label: String) { SYSTEM("跟隨系統"), LIGHT("淺色"), DARK("深色") }
 
+/** 主題色（light / dark 兩種主色）；未開啟「依桌布配色」時使用 */
+enum class ThemeColor(val label: String, val light: Long, val dark: Long) {
+    INDIGO("靛藍", 0xFF3949AB, 0xFF9FA8DA),
+    BLUE("海洋藍", 0xFF1565C0, 0xFF90CAF9),
+    TEAL("青綠", 0xFF00796B, 0xFF80CBC4),
+    GREEN("森林綠", 0xFF2E7D32, 0xFFA5D6A7),
+    ORANGE("暖橘", 0xFFE65100, 0xFFFFB74D),
+    PINK("櫻花粉", 0xFFC2185B, 0xFFF48FB1),
+    PURPLE("葡萄紫", 0xFF6A1B9A, 0xFFCE93D8),
+    BROWN("咖啡", 0xFF6D4C41, 0xFFBCAAA4),
+    GRAY("石墨灰", 0xFF455A64, 0xFFB0BEC5),
+}
+
 enum class SoundStyle(val label: String, val desc: String) {
     BRIGHT("清脆", "明亮俐落的提示音"),
     SOFT("柔和", "木琴般溫和的音色"),
@@ -28,6 +41,20 @@ class AppSettings(context: Context) {
     private val dynamic = pref(prefs.getBoolean(K_DYNAMIC, true)) { prefs.edit().putBoolean(K_DYNAMIC, it).apply() }
     val dynamicColor: StateFlow<Boolean> = dynamic.first
     fun setDynamicColor(v: Boolean) = dynamic.second(v)
+
+    private val color = pref(enumOr(prefs.getString(K_COLOR, null), ThemeColor.INDIGO)) { prefs.edit().putString(K_COLOR, it.name).apply() }
+    val themeColor: StateFlow<ThemeColor> = color.first
+    fun setThemeColor(v: ThemeColor) = color.second(v)
+
+    /** 深色模式用純黑背景（OLED 螢幕省電、對比更高） */
+    private val black = pref(prefs.getBoolean(K_PURE_BLACK, false)) { prefs.edit().putBoolean(K_PURE_BLACK, it).apply() }
+    val pureBlack: StateFlow<Boolean> = black.first
+    fun setPureBlack(v: Boolean) = black.second(v)
+
+    /** 上次選的刷題題數（0 = 全部），下次開題庫沿用 */
+    private val qCount = pref(prefs.getInt(K_QUIZ_COUNT, 20)) { prefs.edit().putInt(K_QUIZ_COUNT, it).apply() }
+    val quizCount: StateFlow<Int> = qCount.first
+    fun setQuizCount(v: Int) = qCount.second(v.coerceIn(0, 9999))
 
     private val sound = pref(prefs.getBoolean(K_SOUND, true)) { prefs.edit().putBoolean(K_SOUND, it).apply() }
     val soundEnabled: StateFlow<Boolean> = sound.first
@@ -70,7 +97,7 @@ class AppSettings(context: Context) {
     fun setShuffleOptions(v: Boolean) = shuffleOpt.second(v)
 
     fun resetAll() {
-        setThemeMode(ThemeMode.SYSTEM); setDynamicColor(true)
+        setThemeMode(ThemeMode.SYSTEM); setDynamicColor(true); setThemeColor(ThemeColor.INDIGO); setPureBlack(false)
         setSoundEnabled(true); setSoundStyle(SoundStyle.BRIGHT); setSoundVolume(0.8f); setHapticsEnabled(true)
         setCustomCorrect(null); setCustomWrong(null); setShuffleOptions(true)
     }
@@ -78,6 +105,9 @@ class AppSettings(context: Context) {
     companion object {
         private const val K_THEME = "theme_mode"
         private const val K_DYNAMIC = "dynamic_color"
+        private const val K_COLOR = "theme_color"
+        private const val K_PURE_BLACK = "pure_black"
+        private const val K_QUIZ_COUNT = "quiz_count"
         private const val K_SOUND = "sound_enabled"
         private const val K_STYLE = "sound_style"
         private const val K_VOLUME = "sound_volume"

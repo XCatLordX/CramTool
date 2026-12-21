@@ -90,6 +90,9 @@ class BackupManager(
     private fun exportSettings(): Map<String, String> = mapOf(
         "themeMode" to settings.themeMode.value.name,
         "dynamicColor" to settings.dynamicColor.value.toString(),
+        "themeColor" to settings.themeColor.value.name,
+        "pureBlack" to settings.pureBlack.value.toString(),
+        "quizCount" to settings.quizCount.value.toString(),
         "soundEnabled" to settings.soundEnabled.value.toString(),
         "soundStyle" to settings.soundStyle.value.name,
         "soundVolume" to settings.soundVolume.value.toString(),
@@ -102,6 +105,9 @@ class BackupManager(
     private fun importSettings(m: Map<String, String>) {
         m["themeMode"]?.let { v -> ThemeMode.entries.firstOrNull { it.name == v }?.let(settings::setThemeMode) }
         m["dynamicColor"]?.toBooleanStrictOrNull()?.let(settings::setDynamicColor)
+        m["themeColor"]?.let { v -> ThemeColor.entries.firstOrNull { it.name == v }?.let(settings::setThemeColor) }
+        m["pureBlack"]?.toBooleanStrictOrNull()?.let(settings::setPureBlack)
+        m["quizCount"]?.toIntOrNull()?.takeIf { it >= 0 }?.let(settings::setQuizCount)
         m["soundEnabled"]?.toBooleanStrictOrNull()?.let(settings::setSoundEnabled)
         m["soundStyle"]?.let { v -> SoundStyle.entries.firstOrNull { it.name == v }?.let(settings::setSoundStyle) }
         m["soundVolume"]?.toFloatOrNull()?.let(settings::setSoundVolume)
