@@ -2,7 +2,6 @@ package com.cramtool.app.ui.plan
 
 import android.widget.Toast
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -73,8 +72,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-private val REMINDERS = listOf<Int?>(null, 60, 24 * 60, 3 * 24 * 60)
-private fun reminderLabel(m: Int?) = when (m) { null -> "不提醒"; 60 -> "前 1 小時"; 24 * 60 -> "前 1 天"; else -> "前 ${m / 1440} 天" }
 
 /** 新增（planId = null）或編輯學習計畫 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -94,7 +91,6 @@ fun PlanEditScreen(planId: Long?, initialDate: LocalDate, onDone: () -> Unit) {
     var note by rememberSaveable { mutableStateOf("") }
     var linkType by rememberSaveable { mutableStateOf(LINK_NONE) }
     var linkId by rememberSaveable { mutableStateOf<Long?>(null) }
-    var reminder by rememberSaveable { mutableStateOf<Int?>(null) }
     var sync by rememberSaveable { mutableStateOf(false) }
     var done by rememberSaveable { mutableStateOf(false) }
 
@@ -102,7 +98,7 @@ fun PlanEditScreen(planId: Long?, initialDate: LocalDate, onDone: () -> Unit) {
         if (planId != null && !loaded) {
             repo.get(planId)?.let { p ->
                 original = p; title = p.title; type = p.type; date = p.date; time = p.timeMinutes; note = p.note
-                linkType = p.linkType; linkId = p.linkId; reminder = p.reminderMinutes; sync = p.syncCalendar; done = p.done
+                linkType = p.linkType; linkId = p.linkId; sync = p.syncCalendar; done = p.done
             }
             loaded = true
         } else if (planId != null) original = repo.get(planId)
@@ -135,7 +131,7 @@ fun PlanEditScreen(planId: Long?, initialDate: LocalDate, onDone: () -> Unit) {
         val p = (original ?: PlanEntity(title = t, date = date)).copy(
             title = t, type = type, date = date, timeMinutes = time, note = note.trim(),
             linkType = if (linkId == null) LINK_NONE else linkType, linkId = linkId,
-            reminderMinutes = if (sync) reminder else null, syncCalendar = sync, done = done,
+            reminderMinutes = null, syncCalendar = sync, done = done,
         )
         scope.launch {
             val (_, synced) = repo.save(p)
@@ -198,18 +194,12 @@ fun PlanEditScreen(planId: Long?, initialDate: LocalDate, onDone: () -> Unit) {
             ) {
                 Column(Modifier.weight(1f)) {
                     Text("同步到 Google 日曆", style = MaterialTheme.typography.bodyLarge)
-                    Text("寫入手機上的 Google 日曆，可用日曆的提醒通知", style = MaterialTheme.typography.bodySmall,
+                    Text("寫入手機上的 Google 日曆（不會響鈴提醒）", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Switch(sync, onCheckedChange = { on ->
                     if (!on) sync = false else if (!app.calendarSync.hasPermission()) requestPermission() else ensureCalendarThen { sync = true }
                 })
-            }
-            if (sync) {
-                Text("提醒", style = MaterialTheme.typography.titleSmall)
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    REMINDERS.forEach { m -> FilterChip(reminder == m, onClick = { reminder = m }, label = { Text(reminderLabel(m)) }) }
-                }
             }
             if (planId != null) {
                 TextButton(onClick = { confirmDelete = true }) { Text("刪除這個計畫", color = MaterialTheme.colorScheme.error) }
