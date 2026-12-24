@@ -96,6 +96,17 @@ class AppSettings(context: Context) {
     val shuffleOptions: StateFlow<Boolean> = shuffleOpt.first
     fun setShuffleOptions(v: Boolean) = shuffleOpt.second(v)
 
+    /** 課表：每節上課時間、是否顯示週末 */
+    private val periodsP = pref(PeriodTime.decode(prefs.getString(K_PERIODS, null)) ?: PeriodTime.DEFAULT) {
+        prefs.edit().putString(K_PERIODS, PeriodTime.encode(it)).apply()
+    }
+    val periods: StateFlow<List<PeriodTime>> = periodsP.first
+    fun setPeriods(v: List<PeriodTime>) { if (v.isNotEmpty()) periodsP.second(v.take(MAX_PERIODS)) }
+
+    private val weekendP = pref(prefs.getBoolean(K_WEEKEND, false)) { prefs.edit().putBoolean(K_WEEKEND, it).apply() }
+    val timetableWeekend: StateFlow<Boolean> = weekendP.first
+    fun setTimetableWeekend(v: Boolean) = weekendP.second(v)
+
     fun resetAll() {
         setThemeMode(ThemeMode.SYSTEM); setDynamicColor(true); setThemeColor(ThemeColor.INDIGO); setPureBlack(false)
         setSoundEnabled(true); setSoundStyle(SoundStyle.BRIGHT); setSoundVolume(0.8f); setHapticsEnabled(true)
@@ -117,6 +128,9 @@ class AppSettings(context: Context) {
         private const val K_CAL_ID = "plan_calendar_id"
         private const val K_SHUFFLE_OPTIONS = "shuffle_options"
         private const val K_SHOW_EVENTS = "plan_show_device_events"
+        private const val K_PERIODS = "timetable_periods"
+        private const val K_WEEKEND = "timetable_weekend"
+        const val MAX_PERIODS = 14
 
         private inline fun <reified E : Enum<E>> enumOr(name: String?, default: E): E =
             name?.let { n -> enumValues<E>().firstOrNull { it.name == n } } ?: default

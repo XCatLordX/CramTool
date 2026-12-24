@@ -2,6 +2,7 @@ import type { Library, LibraryData, Plan } from './library'
 import { newQuestion } from './library'
 import { THEME_COLORS, type QuestionType, type ThemeColor, type ThemeMode } from './models'
 import { isObj } from './lenientJson'
+import { MAX_PERIODS, decodePeriods, encodePeriods, overlaps, type TimetableEntry } from './timetable'
 
 // 備份檔格式（JSON）——與 Android、iOS 版完全相同，三邊可以互相還原。
 // 欄位都當作可能缺少，給預設值，才能讀舊版或另一個平台的備份。
@@ -14,7 +15,7 @@ export const FORMAT = 1
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export type BackupFile = {
   app?: string; format?: number; exportedAt?: number; appVersion?: string
-  banks?: any[]; questions?: any[]; folders?: any[]; notes?: any[]; answerLog?: any[]; exams?: any[]; plans?: Plan[]
+  banks?: any[]; questions?: any[]; folders?: any[]; notes?: any[]; answerLog?: any[]; exams?: any[]; plans?: Plan[]; timetable?: any[]
   settings?: Record<string, string>
 }
 
@@ -31,6 +32,7 @@ export function backupSummary(f: BackupFile): string {
   let s = `${f.banks?.length ?? 0} 個題庫（${f.questions?.length ?? 0} 題）、${f.folders?.length ?? 0} 個資料夾、${f.notes?.length ?? 0} 篇筆記`
   if (f.exams?.length) s += `、${f.exams.length} 次模擬考`
   if (f.plans?.length) s += `、${f.plans.length} 個計畫`
+  if (f.timetable?.length) s += `、${f.timetable.length} 堂課`
   return s
 }
 
@@ -55,10 +57,14 @@ export function exportBackup(d: LibraryData, appVersion: string): BackupFile {
       durationSec: e.durationSec, total: e.total, correct: e.correct, unanswered: e.unanswered,
     })),
     plans: d.plans,
+    timetable: (d.timetable ?? []).map(e => ({
+      day: e.day, period: e.period, span: e.span, title: e.title, room: e.room, teacher: e.teacher, note: e.note, color: e.color, createdAt: e.createdAt,
+    })),
     settings: {
       themeMode: d.settings.theme, soundEnabled: String(d.settings.soundEnabled), hapticsEnabled: String(d.settings.hapticsEnabled),
       shuffleOptions: String(d.settings.shuffleOptions), masteryThreshold: String(d.settings.masteryThreshold), fontScale: String(d.settings.fontScale),
       themeColor: d.settings.themeColor, pureBlack: String(d.settings.pureBlack), quizCount: String(d.settings.quizCount),
+      timetablePeriods: encodePeriods(d.settings.periods), timetableWeekend: String(d.settings.timetableWeekend),
     },
   }
 }
@@ -71,9 +77,9 @@ const numOrNull = (v: unknown) => typeof v === 'number' && Number.isFinite(v) ? 
 
 /** replace = 先清空現有資料再還原（並套用備份中的設定）；false = 合併。id 全部重新編號。 */
 export function restoreBackup(lib: Library, f: BackupFile, replace: boolean) {
-  const d: LibraryData = replace ? { ...lib.snapshot(), banks: [], questions: [], folders: [], notes: [], logs: [], exams: [], plans: [] } : lib.snapshot()
+  const d: LibraryData = replace ? { ...lib.snapshot(), banks: [], questions: [], folders: [], notes: [], logs: [], exams: [], plans: [], timetable: [] } : lib.snapshot()
   d.banks = [...d.banks]; d.questions = [...d.questions]; d.folders = [...d.folders]; d.notes = [...d.notes]
-  d.logs = [...d.logs]; d.exams = [...d.exams]; d.plans = [...d.plans]; d.settings = { ...d.settings }
+  d.logs = [...d.logs]; d.exams = [...d.exams]; d.plans = [...d.plans]; d.timetable = [...(d.timetable ?? [])]; d.settings = { ...d.settings }
   const newId = () => d.nextId++
   const now = Date.now()
   const bankMap = new Map<number, number>()
@@ -132,6 +138,17 @@ export function restoreBackup(lib: Library, f: BackupFile, replace: boolean) {
     np.syncCalendar = false
     d.plans.push(np)
   }
+  // 課表：合併時略過和現有課程時間重疊的課
+  for (const t of f.timetable ?? []) {
+    if (!isObj(t) || typeof t.title !== 'string') continue
+    const e: TimetableEntry = {
+      id: 0, day: Math.min(7, Math.max(1, num(t.day, 1))), period: Math.max(1, num(t.period, 1)), span: Math.min(MAX_PERIODS, Math.max(1, num(t.span, 1))),
+      title: t.title, room: str(t.room), teacher: str(t.teacher), note: str(t.note),
+      color: (str(t.color) in THEME_COLORS ? t.color : 'BLUE') as ThemeColor, createdAt: num(t.createdAt, now),
+    }
+    if (d.timetable!.some(o => overlaps(e, o))) continue
+    d.timetable!.push({ ...e, id: newId() })
+  }
   const s = f.settings
   if (replace && s) {
     if (['SYSTEM', 'LIGHT', 'DARK'].includes(s.themeMode)) d.settings.theme = s.themeMode as ThemeMode
@@ -143,6 +160,8 @@ export function restoreBackup(lib: Library, f: BackupFile, replace: boolean) {
     if (s.themeColor in THEME_COLORS) d.settings.themeColor = s.themeColor as ThemeColor
     const pb = bool(s.pureBlack); if (pb !== undefined) d.settings.pureBlack = pb
     const qc = parseInt(s.quizCount, 10); if (qc >= 0) d.settings.quizCount = qc
+    const pp = decodePeriods(s.timetablePeriods); if (pp) d.settings.periods = pp.slice(0, MAX_PERIODS)
+    const tw = bool(s.timetableWeekend); if (tw !== undefined) d.settings.timetableWeekend = tw
   }
   lib.apply(d)
   lib.changed()

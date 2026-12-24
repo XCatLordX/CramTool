@@ -16,6 +16,7 @@ class BackupManager(
     private val noteDao = db.noteDao()
     private val statsDao = db.statsDao()
     private val planDao = db.planDao()
+    private val timetableDao = db.timetableDao()
 
     suspend fun export(appVersion: String): BackupFile = BackupFile(
         exportedAt = System.currentTimeMillis(),
@@ -27,6 +28,7 @@ class BackupManager(
         answerLog = statsDao.getAllLogs().map { it.dto() },
         exams = statsDao.getAllExams().map { it.dto() },
         plans = planDao.getAll().map { it.dto() },
+        timetable = timetableDao.getAll().map { it.dto() },
         settings = exportSettings(),
     )
 
@@ -41,7 +43,7 @@ class BackupManager(
                 noteDao.deleteAllFolders()
             }
             // 題庫：舊 id → 新 id
-            if (replace) { statsDao.deleteAllLogs(); statsDao.deleteAllExams(); planDao.deleteAll() }
+            if (replace) { statsDao.deleteAllLogs(); statsDao.deleteAllExams(); planDao.deleteAll(); timetableDao.deleteAll() }
             val bankMap = file.banks.associate { it.id to cram.insertBank(BankEntity(name = it.name, description = it.description, createdAt = it.createdAt)) }
             // 題目逐題插入以取得新 id（作答紀錄要對應到新題目）
             val questionMap = HashMap<Long, Long>()
@@ -82,6 +84,15 @@ class BackupManager(
                     reminderMinutes = p.reminderMinutes, syncCalendar = false, createdAt = p.createdAt,
                 ))
             }
+            // 課表：合併時略過和現有課程時間重疊的課
+            val existing = timetableDao.getAll().toMutableList()
+            file.timetable.forEach { t ->
+                val e = TimetableEntity(
+                    day = t.day.coerceIn(1, 7), period = t.period.coerceAtLeast(1), span = t.span.coerceIn(1, AppSettings.MAX_PERIODS),
+                    title = t.title, room = t.room, teacher = t.teacher, note = t.note, color = t.color, createdAt = t.createdAt,
+                )
+                if (existing.none { e.overlaps(it) }) existing += e.copy(id = timetableDao.insert(e))
+            }
         }
         if (replace) importSettings(file.settings)
         return BackupSummary.of(file)
@@ -100,6 +111,8 @@ class BackupManager(
         "shuffleOptions" to settings.shuffleOptions.value.toString(),
         "masteryThreshold" to repo.masteryThreshold.value.toString(),
         "fontScale" to notes.fontScale.value.toString(),
+        "timetablePeriods" to PeriodTime.encode(settings.periods.value),
+        "timetableWeekend" to settings.timetableWeekend.value.toString(),
     )
 
     private fun importSettings(m: Map<String, String>) {
@@ -115,5 +128,7 @@ class BackupManager(
         m["shuffleOptions"]?.toBooleanStrictOrNull()?.let(settings::setShuffleOptions)
         m["masteryThreshold"]?.toIntOrNull()?.takeIf { it in 1..10 }?.let(repo::setMasteryThreshold)
         m["fontScale"]?.toFloatOrNull()?.let(notes::setFontScale)
+        PeriodTime.decode(m["timetablePeriods"])?.let(settings::setPeriods)
+        m["timetableWeekend"]?.toBooleanStrictOrNull()?.let(settings::setTimetableWeekend)
     }
 }

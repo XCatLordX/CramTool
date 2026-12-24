@@ -23,6 +23,9 @@ import com.cramtool.app.ui.notes.NotesScreen
 import com.cramtool.app.ui.plan.CalendarSettingsScreen
 import com.cramtool.app.ui.plan.PlanEditScreen
 import com.cramtool.app.ui.plan.PlanScreen
+import com.cramtool.app.ui.plan.TimetableEditScreen
+import com.cramtool.app.ui.plan.TimetableScreen
+import com.cramtool.app.ui.plan.TimetableSettingsScreen
 import com.cramtool.app.ui.quiz.QuizScreen
 import com.cramtool.app.ui.settings.SettingsScreen
 import com.cramtool.app.ui.stats.StatsScreen
@@ -99,6 +102,7 @@ fun CramNavHost() {
                 onOpenBank = { nav.navigate("bank/$it") },
                 onOpenNote = { nav.navigate("note/$it") },
                 onCalendarSettings = { nav.navigate("plan/calendar") },
+                onTimetable = { nav.navigate("timetable") },
                 bottomBar = { tabs(MainTab.PLAN) },
             )
         }
@@ -113,6 +117,26 @@ fun CramNavHost() {
             val date = it.arguments!!.getLong("date").takeIf { v -> v != NONE }?.let(java.time.LocalDate::ofEpochDay) ?: java.time.LocalDate.now()
             PlanEditScreen(planId = id, initialDate = date, onDone = { nav.popBackStack() })
         }
+        composable("timetable") {
+            TimetableScreen(
+                onBack = { nav.popBackStack() },
+                onAdd = { d, p -> nav.navigate("timetable/edit?id=$NONE&day=$d&period=$p") },
+                onEdit = { id -> nav.navigate("timetable/edit?id=$id&day=1&period=1") },
+                onSettings = { nav.navigate("timetable/settings") },
+            )
+        }
+        composable(
+            "timetable/edit?id={id}&day={day}&period={period}",
+            arguments = listOf(
+                navArgument("id") { type = NavType.LongType; defaultValue = NONE },
+                navArgument("day") { type = NavType.IntType; defaultValue = 1 },
+                navArgument("period") { type = NavType.IntType; defaultValue = 1 },
+            ),
+        ) {
+            val a = it.arguments!!
+            TimetableEditScreen(a.getLong("id").takeIf { v -> v != NONE }, a.getInt("day"), a.getInt("period"), onDone = { nav.popBackStack() })
+        }
+        composable("timetable/settings") { TimetableSettingsScreen(onBack = { nav.popBackStack() }) }
         composable("plan/calendar") { CalendarSettingsScreen(onBack = { nav.popBackStack() }) }
         composable("stats") { StatsScreen(onPractice = ::startQuiz, bottomBar = { tabs(MainTab.STATS) }) }
         composable("settings") { SettingsScreen(onBack = { nav.popBackStack() }) }
