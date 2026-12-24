@@ -2,6 +2,7 @@ import { useEffect, type ReactNode } from 'react'
 import { go, useRoute, useWide, useLib } from './store'
 import { DialogHost, ToastHost } from './common'
 import { Icon } from './icons'
+import { THEME_COLORS } from '../core/models'
 import { HomeView } from './views/HomeView'
 import { ImportView } from './views/ImportView'
 import { BankView, BrowseView } from './views/BankView'
@@ -13,11 +14,13 @@ import { NoteEditView } from './views/NoteEditView'
 import { NoteReaderView } from './views/NoteReaderView'
 import { StatsView } from './views/StatsView'
 import { SettingsView } from './views/SettingsView'
+import { TimetableView, TimetableEditView, TimetableSettingsView } from './views/TimetableView'
 
 const TABS = [
   { key: '', label: '刷題', icon: Icon.quiz },
   { key: 'wrong', label: '錯題本', icon: Icon.wrong },
   { key: 'notes', label: '筆記', icon: Icon.notes },
+  { key: 'timetable', label: '課表', icon: Icon.timetable },
   { key: 'stats', label: '統計', icon: Icon.stats },
   { key: 'settings', label: '設定', icon: Icon.settings },
 ]
@@ -37,6 +40,15 @@ export function App() {
   const wide = useWide()
   const lib = useLib()
   const theme = lib.settings.theme
+
+  const { themeColor, pureBlack } = lib.settings
+  useEffect(() => {
+    const root = document.documentElement
+    const c = THEME_COLORS[themeColor] ?? THEME_COLORS.INDIGO
+    root.style.setProperty('--accent-light', c.light)
+    root.style.setProperty('--accent-dark', c.dark)
+    if (pureBlack) root.setAttribute('data-black', ''); else root.removeAttribute('data-black')
+  }, [themeColor, pureBlack])
 
   useEffect(() => {
     const root = document.documentElement
@@ -63,6 +75,12 @@ export function App() {
     case 'note': view = r[2] === 'edit' ? <NoteEditView id={Number(r[1])} folderId={null} /> : <NoteReaderView id={Number(r[1])} />; break
     case 'stats': view = <StatsView />; break
     case 'settings': view = <SettingsView />; break
+    case 'timetable':
+      view = r[1] === 'settings' ? <TimetableSettingsView />
+        : r[1] === 'edit' ? <TimetableEditView key={r[2]} id={Number(r[2])} day={1} period={1} />
+        : r[1] === 'new' ? <TimetableEditView key={r.join('/')} id={null} day={Number(r[2])} period={Number(r[3])} />
+        : <TimetableView />
+      break
     default: view = <HomeView />
   }
 

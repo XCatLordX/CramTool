@@ -48,8 +48,15 @@ class QuizShuffleTest {
     }
 
     /** 第一題四個選項由上到下的原始索引 */
-    private fun shownOrder(): List<Int> = options.indices.sortedBy { i ->
-        rule.onNodeWithText(options[i], useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top
+    private fun tops() = options.map { rule.onNodeWithText(it, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top }
+    private fun shownOrder(): List<Int> {
+        // 等版面排好（四個選項位置都不同且穩定），否則還在排版時位置相同，排序會誤判成原順序
+        rule.waitForIdle()
+        rule.waitUntil(10_000) { runCatching { tops() }.getOrNull()?.let { it.toSet().size == options.size } == true }
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.waitForIdle()
+        val t = tops()
+        return options.indices.sortedBy { t[it] }
     }
 
     private fun startFirstQuestion() {

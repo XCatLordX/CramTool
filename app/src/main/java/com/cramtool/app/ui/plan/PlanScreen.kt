@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CalendarViewWeek
 import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.filled.Sync
@@ -97,6 +98,7 @@ fun PlanScreen(
     onOpenBank: (Long) -> Unit,
     onOpenNote: (Long) -> Unit,
     onCalendarSettings: () -> Unit,
+    onTimetable: () -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
 ) {
     val app = cramApp()
@@ -127,6 +129,7 @@ fun PlanScreen(
                 title = { Text("學習計畫") },
                 actions = {
                     IconButton(onClick = { month = YearMonth.from(today).toString(); selected = today.toEpochDay() }) { Icon(Icons.Default.Today, "今天") }
+                    IconButton(onClick = onTimetable) { Icon(Icons.Default.CalendarViewWeek, "課表") }
                     IconButton(onClick = onCalendarSettings) { Icon(Icons.Default.Sync, "Google 日曆同步設定") }
                 },
             )
@@ -160,6 +163,7 @@ fun PlanScreen(
                     }
                 }
             }
+            item { TodayClassesCard(onTimetable, Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
             // 月份切換
             item {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {

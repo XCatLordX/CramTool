@@ -1,6 +1,14 @@
 package com.cramtool.app.ui.bank
 
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.Slider
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.ui.text.style.TextAlign
+import kotlin.math.roundToInt
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import com.cramtool.app.ExamRequest
@@ -91,7 +99,11 @@ fun BankScreen(
     }
     val sel = selected.orEmpty().toSet()
     var source by rememberSaveable { mutableStateOf(Source.ALL) }
-    var count by rememberSaveable { mutableStateOf(20) }
+    val settings = cramApp().settings
+    // 題數：沿用上次的選擇（0 = 全部）
+    var count by rememberSaveable { mutableStateOf(settings.quizCount.value) }
+    fun pickCount(c: Int) { count = c; settings.setQuizCount(c) }
+    var customOpen by rememberSaveable { mutableStateOf(false) }
     var shuffle by rememberSaveable { mutableStateOf(true) }
 
     val pool = questions.filter { it.chapter in sel && source.match(it) }
@@ -152,9 +164,17 @@ fun BankScreen(
                 }
                 Section("題數")
                 FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val custom = customOpen || count !in COUNT_OPTIONS
                     COUNT_OPTIONS.forEach { c ->
-                        FilterChip(count == c, onClick = { count = c }, label = { Text(if (c == 0) "全部" else "$c") })
+                        FilterChip(!custom && count == c, onClick = { customOpen = false; pickCount(c) }, label = { Text(if (c == 0) "全部" else "$c") })
                     }
+                    FilterChip(custom, onClick = {
+                        customOpen = true
+                        if (count in COUNT_OPTIONS) pickCount(take.coerceIn(1, maxOf(1, pool.size)))
+                    }, label = { Text("自訂") }, leadingIcon = { Icon(Icons.Default.Edit, null, Modifier.size(18.dp)) })
+                }
+                if (customOpen || count !in COUNT_OPTIONS) {
+                    CountStepper(value = count, max = pool.size, onChange = ::pickCount)
                 }
                 Section("順序")
                 FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -279,4 +299,23 @@ fun ConfirmDialog(title: String, body: String, onDismiss: () -> Unit, onConfirm:
         confirmButton = { TextButton(onClick = { onConfirm(); onDismiss() }) { Text("確定") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
     )
+}
+
+
+/** 自訂題數：−／＋ 微調，滑桿快速拉到想要的數字 */
+@Composable
+private fun CountStepper(value: Int, max: Int, onChange: (Int) -> Unit) {
+    val upper = maxOf(max, 1)
+    val v = value.coerceIn(1, upper)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            FilledTonalIconButton(onClick = { onChange((v - 5).coerceAtLeast(1)) }, enabled = v > 1) { Text("−5") }
+            FilledTonalIconButton(onClick = { onChange(v - 1) }, enabled = v > 1) { Icon(Icons.Default.Remove, "少一題") }
+            Text("$v 題", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+            FilledTonalIconButton(onClick = { onChange(v + 1) }, enabled = v < upper) { Icon(Icons.Default.Add, "多一題") }
+            FilledTonalIconButton(onClick = { onChange((v + 5).coerceAtMost(upper)) }, enabled = v < upper) { Text("+5") }
+        }
+        if (upper > 1) Slider(value = v.toFloat(), onValueChange = { onChange(it.roundToInt()) }, valueRange = 1f..upper.toFloat())
+        Text("目前條件共有 $max 題；下次開題庫會沿用這個題數", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }

@@ -2,6 +2,7 @@ import { type AnswerLog, type AnswerMode, type Bank, type ExamResult, type Folde
 import type { ParsedQuestion } from './parser'
 import { extractQuizzes } from './lesson'
 import { dayKey, type ChapterStat } from './stats'
+import { MAX_PERIODS, migratePeriods, overlaps, remapPeriod, type PeriodTime, type TimetableEntry } from './timetable'
 
 /** 簡單的可訂閱物件：React 用 useSyncExternalStore 觀察 version */
 export class Observable {
@@ -31,10 +32,11 @@ export interface LibraryData {
   version: number; nextId: number
   banks: Bank[]; questions: Question[]; folders: Folder[]; notes: Note[]
   logs: AnswerLog[]; exams: ExamResult[]; settings: Settings; plans: Plan[]
+  timetable?: TimetableEntry[]
 }
 
 export const emptyData = (): LibraryData => ({
-  version: 1, nextId: 1, banks: [], questions: [], folders: [], notes: [], logs: [], exams: [], settings: defaultSettings(), plans: [],
+  version: 1, nextId: 1, banks: [], questions: [], folders: [], notes: [], logs: [], exams: [], settings: defaultSettings(), plans: [], timetable: [],
 })
 
 const now = () => Date.now()
@@ -49,6 +51,7 @@ export class Library extends Observable {
   exams: ExamResult[] = []
   settings: Settings = defaultSettings()
   plans: Plan[] = []
+  timetable: TimetableEntry[] = []
   private nextId = 1
   /** 每題上次顯示的選項順序：下次出題時避開（不存檔） */
   lastOptionOrder = new Map<number, number[]>()
@@ -57,7 +60,8 @@ export class Library extends Observable {
 
   apply(d: LibraryData) {
     this.nextId = d.nextId; this.banks = d.banks; this.folders = d.folders; this.notes = d.notes
-    this.logs = d.logs; this.exams = d.exams; this.settings = { ...defaultSettings(), ...d.settings }; this.plans = d.plans ?? []
+    this.logs = d.logs; this.exams = d.exams; this.settings = { ...defaultSettings(), ...d.settings }; this.settings.periods = migratePeriods(this.settings.periods); this.plans = d.plans ?? []
+    this.timetable = d.timetable ?? []
     this.questionsById = new Map(d.questions.map(q => [q.id, q]))
   }
 
@@ -66,6 +70,7 @@ export class Library extends Observable {
       version: 1, nextId: this.nextId, banks: this.banks,
       questions: [...this.questionsById.values()].sort((a, b) => a.id - b.id),
       folders: this.folders, notes: this.notes, logs: this.logs, exams: this.exams, settings: this.settings, plans: this.plans,
+      timetable: this.timetable,
     }
   }
 
@@ -73,6 +78,30 @@ export class Library extends Observable {
   private newId() { return this.nextId++ }
 
   setSettings(p: Partial<Settings>) { this.settings = { ...this.settings, ...p }; this.changed() }
+
+  // ---- 課表
+
+  classes() { return [...this.timetable].sort((a, b) => a.day - b.day || a.period - b.period) }
+  classById(id: number) { return this.timetable.find(e => e.id === id) }
+  /** 同時段的其他課（允許，課表上並排顯示） */
+  sameTime(e: Pick<TimetableEntry, 'id' | 'day' | 'period' | 'span'>) { return this.timetable.filter(o => overlaps(e, o)) }
+
+  /** 新增（id = 0）或修改 */
+  saveClass(e: Omit<TimetableEntry, 'id' | 'createdAt'> & { id?: number }) {
+    const id = e.id || 0
+    if (id) this.timetable = this.timetable.map(o => o.id === id ? { ...o, ...e, id } : o)
+    else this.timetable = [...this.timetable, { ...e, id: this.newId(), createdAt: now() }]
+    this.changed()
+  }
+
+  /** 換一套節次（例如台大 1–10 節 → 完整 0–D 節）：已排的課依節次名稱對到新位置 */
+  applyPeriods(next: PeriodTime[]) {
+    const from = this.settings.periods
+    this.timetable = this.timetable.map(e => ({ ...e, period: remapPeriod(e.period, from, next) }))
+    this.setSettings({ periods: next.slice(0, MAX_PERIODS) })
+  }
+
+  deleteClass(id: number) { this.timetable = this.timetable.filter(e => e.id !== id); this.changed() }
 
   // ---- 題庫查詢
 

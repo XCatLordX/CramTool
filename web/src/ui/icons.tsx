@@ -29,5 +29,6 @@ export const Icon = {
   ),
   grid: () => <P d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" />,
   textSize: () => <P d="M4 7V5h10v2M9 5v14M7 19h4M14 13v-1h7v1M17.5 12v7M16 19h3" />,
+  timetable: () => <P d="M4 5h16v15H4zM4 10h16M9 5v15M14 5v15M8 3v4M16 3v4" />,
   check: () => <P d="M5 12l5 5L20 7" />,
 }

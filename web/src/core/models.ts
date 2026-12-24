@@ -1,3 +1,4 @@
+import { DEFAULT_PERIODS, type PeriodTime } from './timetable'
 export type QuestionType = 'SINGLE' | 'MULTIPLE' | 'TRUE_FALSE' | 'FILL' | 'SHORT'
 
 export const typeLabel: Record<QuestionType, string> = {
@@ -54,6 +55,20 @@ export const examScore = (e: { total: number; correct: number }) => e.total === 
 
 export type ThemeMode = 'SYSTEM' | 'LIGHT' | 'DARK'
 
+/** 主題色（淺色／深色模式的主色），名稱與 Android 版相同，備份互通 */
+export const THEME_COLORS = {
+  INDIGO: { label: '靛藍', light: '#3949AB', dark: '#9FA8DA' },
+  BLUE: { label: '海洋藍', light: '#1565C0', dark: '#90CAF9' },
+  TEAL: { label: '青綠', light: '#00796B', dark: '#80CBC4' },
+  GREEN: { label: '森林綠', light: '#2E7D32', dark: '#A5D6A7' },
+  ORANGE: { label: '暖橘', light: '#E65100', dark: '#FFB74D' },
+  PINK: { label: '櫻花粉', light: '#C2185B', dark: '#F48FB1' },
+  PURPLE: { label: '葡萄紫', light: '#6A1B9A', dark: '#CE93D8' },
+  BROWN: { label: '咖啡', light: '#6D4C41', dark: '#BCAAA4' },
+  GRAY: { label: '石墨灰', light: '#455A64', dark: '#B0BEC5' },
+} as const
+export type ThemeColor = keyof typeof THEME_COLORS
+
 export interface Settings {
   theme: ThemeMode
   soundEnabled: boolean
@@ -64,8 +79,20 @@ export interface Settings {
   masteryThreshold: number
   /** 閱讀字體大小倍率 */
   fontScale: number
+  themeColor: ThemeColor
+  /** 深色模式用純黑背景 */
+  pureBlack: boolean
+  /** 上次選的刷題題數（0 = 全部） */
+  quizCount: number
+  /** 課表：每節上課時間、是否顯示週末 */
+  periods: PeriodTime[]
+  timetableWeekend: boolean
+  /** 課表格子上顯示老師名稱 */
+  timetableTeacher: boolean
 }
 
 export const defaultSettings = (): Settings => ({
   theme: 'SYSTEM', soundEnabled: true, hapticsEnabled: true, shuffleOptions: true, masteryThreshold: 2, fontScale: 1,
+  themeColor: 'INDIGO', pureBlack: false, quizCount: 20,
+  periods: DEFAULT_PERIODS.map(p => ({ ...p })), timetableWeekend: false, timetableTeacher: true,
 })

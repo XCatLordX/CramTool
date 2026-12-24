@@ -21,7 +21,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             val mode by settings.themeMode.collectAsState()
             val dynamic by settings.dynamicColor.collectAsState()
-            CramTheme(mode, dynamic) {
+            val color by settings.themeColor.collectAsState()
+            val pureBlack by settings.pureBlack.collectAsState()
+            CramTheme(mode, dynamic, color, pureBlack) {
                 CramNavHost()
             }
         }

@@ -7,6 +7,27 @@ import { typeLabel, correctIndices, type Question } from '../../core/models'
 import { RichText } from '../markdown'
 import { Icon } from '../icons'
 
+const PRESETS = [0, 10, 20, 50]
+
+/** 自訂題數：−／＋ 微調、滑桿快速調整 */
+function CountStepper({ value, max, onChange }: { value: number; max: number; onChange: (n: number) => void }) {
+  const upper = Math.max(1, max)
+  const v = Math.min(Math.max(1, value), upper)
+  return (
+    <div>
+      <div className="stepper">
+        <button className="btn" disabled={v <= 1} onClick={() => onChange(Math.max(1, v - 5))}>−5</button>
+        <button className="btn" disabled={v <= 1} aria-label="少一題" onClick={() => onChange(v - 1)}>−</button>
+        <div className="stepper-value" aria-live="polite">{v} 題</div>
+        <button className="btn" disabled={v >= upper} aria-label="多一題" onClick={() => onChange(v + 1)}>＋</button>
+        <button className="btn" disabled={v >= upper} onClick={() => onChange(Math.min(upper, v + 5))}>+5</button>
+      </div>
+      {upper > 1 && <input type="range" min={1} max={upper} value={v} aria-label="題數" onChange={e => onChange(Number(e.target.value))} />}
+      <div className="muted small">目前條件共有 {max} 題；下次開題庫會沿用這個題數</div>
+    </div>
+  )
+}
+
 const SOURCES: QuestionSource[] = ['all', 'unanswered', 'wrongBook', 'everWrong', 'starred']
 
 export function BankView({ id }: { id: number }) {
@@ -15,12 +36,15 @@ export function BankView({ id }: { id: number }) {
   const chapters = useMemo(() => bank ? l.chapters(id) : [], [l.version, id])
   const [picked, setPicked] = useState<Set<string> | null>(null) // null = 全部
   const [source, setSource] = useState<QuestionSource>('all')
-  const [count, setCount] = useState(0) // 0 = 全部
+  const [count, setCountState] = useState(lib.settings.quizCount) // 0 = 全部，沿用上次
+  const [customOpen, setCustomOpen] = useState(false)
+  const setCount = (n: number) => { setCountState(n); lib.setSettings({ quizCount: n }) }
   const [random, setRandom] = useState(true)
   const [examOpen, setExamOpen] = useState(false)
 
   if (!bank) return <div className="page"><Header title="題庫" back="" /><Empty icon="🤔" title="找不到這個題庫" /></div>
 
+  const custom = customOpen || !PRESETS.includes(count)
   const sel = picked ?? new Set(chapters.map(c => c.chapter))
   const pool = l.questionsOf(id).filter(q => sel.has(q.chapter) && sourceMatches(source, q))
   const ordered = random ? shuffled(pool) : pool
@@ -66,8 +90,10 @@ export function BankView({ id }: { id: number }) {
             <label className="label">題目來源</label>
             <Segmented label="題目來源" value={source} onChange={setSource} options={SOURCES.map(s => ({ value: s, label: sourceLabel[s] }))} />
             <label className="label">題數</label>
-            <Segmented label="題數" value={count} onChange={setCount}
-              options={[{ value: 0, label: '全部' }, { value: 10, label: '10' }, { value: 20, label: '20' }, { value: 50, label: '50' }]} />
+            <Segmented label="題數" value={custom ? -1 : count}
+              onChange={v => { if (v === -1) { setCustomOpen(true); if (PRESETS.includes(count)) setCount(Math.max(1, Math.min(pool.length, count || pool.length))) } else { setCustomOpen(false); setCount(v) } }}
+              options={[{ value: 0, label: '全部' }, { value: 10, label: '10' }, { value: 20, label: '20' }, { value: 50, label: '50' }, { value: -1, label: '自訂' }]} />
+            {custom && <CountStepper value={count} max={pool.length} onChange={setCount} />}
             <Toggle label="隨機順序" checked={random} onChange={setRandom} />
             <div className="summary-line">將出 <strong>{chosen.length}</strong> 題{pool.length > chosen.length && <span className="muted">（共 {pool.length} 題符合）</span>}</div>
             <button className="btn primary block lg" disabled={!chosen.length}
