@@ -2,7 +2,7 @@ import type { Library, LibraryData, Plan } from './library'
 import { newQuestion } from './library'
 import { THEME_COLORS, type QuestionType, type ThemeColor, type ThemeMode } from './models'
 import { isObj } from './lenientJson'
-import { MAX_PERIODS, decodePeriods, encodePeriods, overlaps, type TimetableEntry } from './timetable'
+import { MAX_PERIODS, decodePeriods, encodePeriods, migratePeriods, type TimetableEntry } from './timetable'
 
 // 備份檔格式（JSON）——與 Android、iOS 版完全相同，三邊可以互相還原。
 // 欄位都當作可能缺少，給預設值，才能讀舊版或另一個平台的備份。
@@ -65,6 +65,7 @@ export function exportBackup(d: LibraryData, appVersion: string): BackupFile {
       shuffleOptions: String(d.settings.shuffleOptions), masteryThreshold: String(d.settings.masteryThreshold), fontScale: String(d.settings.fontScale),
       themeColor: d.settings.themeColor, pureBlack: String(d.settings.pureBlack), quizCount: String(d.settings.quizCount),
       timetablePeriods: encodePeriods(d.settings.periods), timetableWeekend: String(d.settings.timetableWeekend),
+      timetableTeacher: String(d.settings.timetableTeacher),
     },
   }
 }
@@ -138,7 +139,7 @@ export function restoreBackup(lib: Library, f: BackupFile, replace: boolean) {
     np.syncCalendar = false
     d.plans.push(np)
   }
-  // 課表：合併時略過和現有課程時間重疊的課
+  // 課表：合併時略過完全相同的課（同一天、同節次、同名稱）
   for (const t of f.timetable ?? []) {
     if (!isObj(t) || typeof t.title !== 'string') continue
     const e: TimetableEntry = {
@@ -146,7 +147,7 @@ export function restoreBackup(lib: Library, f: BackupFile, replace: boolean) {
       title: t.title, room: str(t.room), teacher: str(t.teacher), note: str(t.note),
       color: (str(t.color) in THEME_COLORS ? t.color : 'BLUE') as ThemeColor, createdAt: num(t.createdAt, now),
     }
-    if (d.timetable!.some(o => overlaps(e, o))) continue
+    if (d.timetable!.some(o => o.day === e.day && o.period === e.period && o.span === e.span && o.title === e.title)) continue
     d.timetable!.push({ ...e, id: newId() })
   }
   const s = f.settings
@@ -160,8 +161,9 @@ export function restoreBackup(lib: Library, f: BackupFile, replace: boolean) {
     if (s.themeColor in THEME_COLORS) d.settings.themeColor = s.themeColor as ThemeColor
     const pb = bool(s.pureBlack); if (pb !== undefined) d.settings.pureBlack = pb
     const qc = parseInt(s.quizCount, 10); if (qc >= 0) d.settings.quizCount = qc
-    const pp = decodePeriods(s.timetablePeriods); if (pp) d.settings.periods = pp.slice(0, MAX_PERIODS)
+    const pp = decodePeriods(s.timetablePeriods); if (pp) d.settings.periods = migratePeriods(pp).slice(0, MAX_PERIODS)
     const tw = bool(s.timetableWeekend); if (tw !== undefined) d.settings.timetableWeekend = tw
+    const tt = bool(s.timetableTeacher); if (tt !== undefined) d.settings.timetableTeacher = tt
   }
   lib.apply(d)
   lib.changed()

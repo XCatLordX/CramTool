@@ -97,7 +97,7 @@ class AppSettings(context: Context) {
     fun setShuffleOptions(v: Boolean) = shuffleOpt.second(v)
 
     /** 課表：每節上課時間、是否顯示週末 */
-    private val periodsP = pref(PeriodTime.decode(prefs.getString(K_PERIODS, null)) ?: PeriodTime.DEFAULT) {
+    private val periodsP = pref(PeriodTime.decode(prefs.getString(K_PERIODS, null))?.let(PeriodTime::migrate) ?: PeriodTime.DEFAULT) {
         prefs.edit().putString(K_PERIODS, PeriodTime.encode(it)).apply()
     }
     val periods: StateFlow<List<PeriodTime>> = periodsP.first
@@ -106,6 +106,10 @@ class AppSettings(context: Context) {
     private val weekendP = pref(prefs.getBoolean(K_WEEKEND, false)) { prefs.edit().putBoolean(K_WEEKEND, it).apply() }
     val timetableWeekend: StateFlow<Boolean> = weekendP.first
     fun setTimetableWeekend(v: Boolean) = weekendP.second(v)
+
+    private val teacherP = pref(prefs.getBoolean(K_TEACHER, true)) { prefs.edit().putBoolean(K_TEACHER, it).apply() }
+    val timetableTeacher: StateFlow<Boolean> = teacherP.first
+    fun setTimetableTeacher(v: Boolean) = teacherP.second(v)
 
     fun resetAll() {
         setThemeMode(ThemeMode.SYSTEM); setDynamicColor(true); setThemeColor(ThemeColor.INDIGO); setPureBlack(false)
@@ -130,7 +134,8 @@ class AppSettings(context: Context) {
         private const val K_SHOW_EVENTS = "plan_show_device_events"
         private const val K_PERIODS = "timetable_periods"
         private const val K_WEEKEND = "timetable_weekend"
-        const val MAX_PERIODS = 14
+        private const val K_TEACHER = "timetable_teacher"
+        const val MAX_PERIODS = 16
 
         private inline fun <reified E : Enum<E>> enumOr(name: String?, default: E): E =
             name?.let { n -> enumValues<E>().firstOrNull { it.name == n } } ?: default

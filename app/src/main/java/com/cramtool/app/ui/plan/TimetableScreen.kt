@@ -6,6 +6,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -80,6 +82,8 @@ import com.cramtool.app.data.PeriodTime
 import com.cramtool.app.data.ThemeColor
 import com.cramtool.app.data.TimetableEntity
 import com.cramtool.app.data.WEEKDAY_LABELS
+import com.cramtool.app.data.labelOf
+import com.cramtool.app.data.layoutLanes
 import com.cramtool.app.data.weekdayName
 import com.cramtool.app.ui.cramApp
 import com.cramtool.app.ui.horizontalSafe
@@ -103,7 +107,8 @@ fun courseAccent(c: ThemeColor): Color = Color(if (isDark()) c.dark else c.light
 @Composable
 fun courseFill(c: ThemeColor): Color = courseAccent(c).copy(alpha = if (isDark()) 0.28f else 0.16f)
 
-fun periodRange(e: TimetableEntity) = if (e.span > 1) "第 ${e.period}–${e.lastPeriod} 節" else "第 ${e.period} 節"
+fun periodRange(e: TimetableEntity, periods: List<PeriodTime>) =
+    if (e.span > 1) "第 ${periods.labelOf(e.period)}–${periods.labelOf(e.lastPeriod)} 節" else "第 ${periods.labelOf(e.period)} 節"
 fun periodTimeRange(e: TimetableEntity, periods: List<PeriodTime>): String? {
     val s = periods.getOrNull(e.period - 1) ?: return null
     val t = periods.getOrNull(e.lastPeriod - 1) ?: s
@@ -127,6 +132,7 @@ fun TimetableScreen(onBack: () -> Unit, onAdd: (day: Int, period: Int) -> Unit, 
     val entries by remember { app.timetable.observeAll() }.collectAsState(initial = null)
     val periods by app.settings.periods.collectAsState()
     val weekend by app.settings.timetableWeekend.collectAsState()
+    val showTeacher by app.settings.timetableTeacher.collectAsState()
     val today = remember { LocalDate.now().dayOfWeek.value }
     val now = nowMinutes()
     val list = entries.orEmpty()
@@ -155,10 +161,10 @@ fun TimetableScreen(onBack: () -> Unit, onAdd: (day: Int, period: Int) -> Unit, 
                     Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            TimetableGrid(list, periods, dayCount, today, now, onAdd, onEdit)
+            TimetableGrid(list, periods, dayCount, today, now, showTeacher, onAdd, onEdit)
             val hidden = list.count { it.period > periods.size }
             if (hidden > 0) {
-                Text("有 $hidden 堂課排在第 ${periods.size} 節之後，請到課表設定增加節數才會顯示。",
+                Text("有 $hidden 堂課排在第 ${periods.labelOf(periods.size)} 節之後，請到課表設定增加節數才會顯示。",
                     Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
             HorizontalDivider(Modifier.padding(top = 16.dp))
@@ -169,13 +175,13 @@ fun TimetableScreen(onBack: () -> Unit, onAdd: (day: Int, period: Int) -> Unit, 
                 Text("今天沒有課", Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            todays.forEach { e -> CourseRow(e, periods, now, onClick = { onEdit(e.id) }) }
+            todays.forEach { e -> CourseRow(e, periods, now, showTeacher, onClick = { onEdit(e.id) }) }
         }
     }
 }
 
 @Composable
-private fun CourseRow(e: TimetableEntity, periods: List<PeriodTime>, now: Int, onClick: () -> Unit) {
+private fun CourseRow(e: TimetableEntity, periods: List<PeriodTime>, now: Int, showTeacher: Boolean, onClick: () -> Unit) {
     val time = periodTimeRange(e, periods)
     val s = periods.getOrNull(e.period - 1)
     val t = periods.getOrNull(e.lastPeriod - 1) ?: s
@@ -193,7 +199,7 @@ private fun CourseRow(e: TimetableEntity, periods: List<PeriodTime>, now: Int, o
         Column(Modifier.padding(start = 12.dp).weight(1f)) {
             Text(e.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 color = if (status == "已下課") MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
-            Text(listOfNotNull(periodRange(e), time, e.room.ifBlank { null }, e.teacher.ifBlank { null }).joinToString(" · "),
+            Text(listOfNotNull(periodRange(e, periods), time, e.room.ifBlank { null }, e.teacher.takeIf { showTeacher }?.ifBlank { null }).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (status == "上課中") Text(status, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
@@ -202,7 +208,7 @@ private fun CourseRow(e: TimetableEntity, periods: List<PeriodTime>, now: Int, o
 
 @Composable
 private fun TimetableGrid(
-    entries: List<TimetableEntity>, periods: List<PeriodTime>, dayCount: Int, today: Int, now: Int,
+    entries: List<TimetableEntity>, periods: List<PeriodTime>, dayCount: Int, today: Int, now: Int, showTeacher: Boolean,
     onAdd: (Int, Int) -> Unit, onEdit: (Long) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -233,7 +239,7 @@ private fun TimetableGrid(
                 periods.forEachIndexed { i, p ->
                     val current = now in p.start until p.end
                     Column(Modifier.height(ROW_H).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                        Text("${i + 1}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
+                        Text(periods.labelOf(i + 1), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
                             color = if (current) scheme.primary else scheme.onSurface)
                         Text(PeriodTime.fmt(p.start), style = MaterialTheme.typography.labelSmall, color = if (current) scheme.primary else scheme.onSurfaceVariant)
                         Text(PeriodTime.fmt(p.end), style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant.copy(alpha = 0.7f))
@@ -241,24 +247,27 @@ private fun TimetableGrid(
                 }
             }
             (1..dayCount).forEach { d ->
-                Column(Modifier.weight(1f).background(if (d == today) scheme.primary.copy(alpha = 0.05f) else Color.Transparent)) {
-                    var p = 1
-                    while (p <= n) {
-                        val e = starts[d]?.get(p)
-                        if (e != null) {
-                            val span = minOf(e.span, n - p + 1)
-                            val s = periods[p - 1]; val t = periods[p + span - 2]
-                            CourseCell(e, ROW_H * span, live = d == today && now in s.start until t.end) { onEdit(e.id) }
-                            p += span
-                        } else {
-                            val pp = p
-                            Box(
-                                Modifier.height(ROW_H).fillMaxWidth().padding(2.dp)
-                                    .border(1.dp, scheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
-                                    .clickable { onAdd(d, pp) }
-                                    .clearAndSetSemantics { contentDescription = "${weekdayName(d)}第${pp}節：空堂，新增課程" },
-                            )
-                            p++
+                val dayEntries = entries.filter { it.day == d && it.period <= n }
+                val lanes = remember(dayEntries) { layoutLanes(dayEntries) }
+                val covered = dayEntries.flatMap { it.period..minOf(it.lastPeriod, n) }.toSet()
+                BoxWithConstraints(Modifier.weight(1f).height(ROW_H * n).background(if (d == today) scheme.primary.copy(alpha = 0.05f) else Color.Transparent)) {
+                    val colW = maxWidth
+                    // 空堂格子
+                    (1..n).filter { it !in covered }.forEach { pp ->
+                        Box(
+                            Modifier.offset(y = ROW_H * (pp - 1)).height(ROW_H).fillMaxWidth().padding(2.dp)
+                                .border(1.dp, scheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+                                .clickable { onAdd(d, pp) }
+                                .clearAndSetSemantics { contentDescription = "${weekdayName(d)}第${periods.labelOf(pp)}節：空堂，新增課程" },
+                        )
+                    }
+                    // 課程：同時段的課並排
+                    dayEntries.forEach { e ->
+                        val span = minOf(e.span, n - e.period + 1)
+                        val (lane, count) = lanes[e.id] ?: (0 to 1)
+                        val s = periods[e.period - 1]; val t = periods[e.period + span - 2]
+                        Box(Modifier.offset(x = colW / count * lane, y = ROW_H * (e.period - 1)).width(colW / count)) {
+                            CourseCell(e, periods, ROW_H * span, narrow = count > 1, showTeacher = showTeacher, live = d == today && now in s.start until t.end) { onEdit(e.id) }
                         }
                     }
                 }
@@ -268,7 +277,7 @@ private fun TimetableGrid(
 }
 
 @Composable
-private fun CourseCell(e: TimetableEntity, height: Dp, live: Boolean, onClick: () -> Unit) {
+private fun CourseCell(e: TimetableEntity, periods: List<PeriodTime>, height: Dp, narrow: Boolean, showTeacher: Boolean, live: Boolean, onClick: () -> Unit) {
     val accent = courseAccent(e.themeColor)
     Box(
         Modifier.height(height).fillMaxWidth().padding(2.dp)
@@ -276,15 +285,18 @@ private fun CourseCell(e: TimetableEntity, height: Dp, live: Boolean, onClick: (
             .then(if (live) Modifier.border(2.dp, accent, RoundedCornerShape(8.dp)) else Modifier)
             .clickable(onClick = onClick)
             .clearAndSetSemantics {
-                contentDescription = "${weekdayName(e.day)}${periodRange(e).replace(" ", "")}：${e.title}" +
-                    (if (e.room.isNotBlank()) "，${e.room}" else "") + if (live) "，上課中" else ""
+                contentDescription = "${weekdayName(e.day)}${periodRange(e, periods).replace(" ", "")}：${e.title}" +
+                    (if (e.room.isNotBlank()) "，${e.room}" else "") + (if (showTeacher && e.teacher.isNotBlank()) "，${e.teacher}" else "") +
+                    if (live) "，上課中" else ""
             },
     ) {
         Box(Modifier.width(3.dp).height(height).padding(vertical = 6.dp).background(accent, RoundedCornerShape(2.dp)))
-        Column(Modifier.padding(start = 7.dp, end = 3.dp, top = 4.dp, bottom = 4.dp)) {
-            Text(e.title, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
+        Column(Modifier.padding(start = if (narrow) 5.dp else 7.dp, end = 2.dp, top = 4.dp, bottom = 4.dp)) {
+            Text(e.title, style = if (narrow) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
                 maxLines = if (e.span > 1) 4 else 2, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface)
             if (e.room.isNotBlank()) Text(e.room, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (showTeacher && e.teacher.isNotBlank()) Text(e.teacher, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -361,8 +373,8 @@ fun TimetableEditScreen(entryId: Long?, initialDay: Int, initialPeriod: Int, onD
     var confirmDelete by remember { mutableStateOf(false) }
     val all by remember { app.timetable.observeAll() }.collectAsState(initial = emptyList())
     // 即時檢查：同一天的節次是否和其他課重疊
-    val conflict = TimetableEntity(id = entryId ?: 0, day = day, period = period, span = span, title = "").let { c -> all.firstOrNull { c.overlaps(it) } }
-    fun conflictText(c: TimetableEntity) = "和「${c.title}」（${weekdayName(c.day)}${periodRange(c)}）時間重疊"
+    // 同時段的其他課：允許，課表上會並排顯示
+    val sameTime = TimetableEntity(id = entryId ?: 0, day = day, period = period, span = span, title = "").let { c -> all.filter { c.overlaps(it) } }
 
     LaunchedEffect(entryId) {
         if (entryId == null) return@LaunchedEffect
@@ -378,16 +390,12 @@ fun TimetableEditScreen(entryId: Long?, initialDay: Int, initialPeriod: Int, onD
     fun save() {
         val t = title.trim()
         if (t.isEmpty()) { Toast.makeText(ctx, "請輸入課程名稱", Toast.LENGTH_SHORT).show(); return }
-        conflict?.let { Toast.makeText(ctx, conflictText(it), Toast.LENGTH_LONG).show(); return }
         val e = (original ?: TimetableEntity(day = day, period = period, title = t)).copy(
             day = day, period = period, span = span, title = t, room = room.trim(), teacher = teacher.trim(), note = note.trim(), color = color,
         )
         scope.launch {
-            val conflict = app.timetable.save(e)
-            withContext(Dispatchers.Main) {
-                if (conflict != null) Toast.makeText(ctx, conflictText(conflict), Toast.LENGTH_LONG).show()
-                else { Toast.makeText(ctx, "已儲存", Toast.LENGTH_SHORT).show(); onDone() }
-            }
+            app.timetable.save(e)
+            withContext(Dispatchers.Main) { Toast.makeText(ctx, "已儲存", Toast.LENGTH_SHORT).show(); onDone() }
         }
     }
 
@@ -414,16 +422,17 @@ fun TimetableEditScreen(entryId: Long?, initialDay: Int, initialPeriod: Int, onD
                         modifier = Modifier.semantics { contentDescription = weekdayName(d) })
                 }
             }
-            Stepper("節次", "第 $period 節", "上一節", "下一節", canMinus = period > 1, canPlus = period < n,
+            Stepper("節次", "第 ${periods.labelOf(period)} 節", "上一節", "下一節", canMinus = period > 1, canPlus = period < n,
                 onMinus = { period-- }, onPlus = { period++; span = span.coerceAtMost(n - period + 1) })
             Stepper("連堂", "$span 節", "少一節", "多一節", canMinus = span > 1, canPlus = period + span - 1 < n,
                 onMinus = { span-- }, onPlus = { span++ })
             periodTimeRange(TimetableEntity(day = day, period = period, span = span, title = ""), periods)?.let {
-                Text("${weekdayName(day)} ${if (span > 1) "第 $period–${period + span - 1} 節" else "第 $period 節"} · $it",
+                Text("${weekdayName(day)} ${if (span > 1) "第 ${periods.labelOf(period)}–${periods.labelOf(period + span - 1)} 節" else "第 ${periods.labelOf(period)} 節"} · $it",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            conflict?.let {
-                Text("⚠ ${conflictText(it)}，請換一個時間", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+            if (sameTime.isNotEmpty()) {
+                Text("和${sameTime.joinToString("、") { "「${it.title}」" }}同時段，課表上會並排顯示",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.tertiary)
             }
             Text("顏色", style = MaterialTheme.typography.bodyLarge)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -448,7 +457,7 @@ fun TimetableEditScreen(entryId: Long?, initialDay: Int, initialPeriod: Int, onD
     }
 
     if (confirmDelete) {
-        ConfirmDeleteDialog("刪除課程？", "「$title」（${weekdayName(day)}第 $period 節）將從課表刪除。", { confirmDelete = false }) {
+        ConfirmDeleteDialog("刪除課程？", "「$title」（${weekdayName(day)}第 ${periods.labelOf(period)} 節）將從課表刪除。", { confirmDelete = false }) {
             scope.launch { entryId?.let { app.timetable.delete(it) }; withContext(Dispatchers.Main) { onDone() } }
         }
     }
@@ -463,6 +472,8 @@ fun TimetableSettingsScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
     val periods by app.settings.periods.collectAsState()
     val weekend by app.settings.timetableWeekend.collectAsState()
+    val showTeacher by app.settings.timetableTeacher.collectAsState()
+    val scope = rememberCoroutineScope()
     /** 正在調整的時間：(第幾節的 index, 是否為開始時間) */
     var editing by remember { mutableStateOf<Pair<Int, Boolean>?>(null) }
 
@@ -483,18 +494,28 @@ fun TimetableSettingsScreen(onBack: () -> Unit) {
                 }
                 Switch(weekend, onCheckedChange = app.settings::setTimetableWeekend)
             }
+            Row(
+                Modifier.fillMaxWidth().clickable { app.settings.setTimetableTeacher(!showTeacher) }.padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("顯示老師名稱", style = MaterialTheme.typography.bodyLarge)
+                    Text("在課表格子和今天的課裡顯示老師", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(showTeacher, onCheckedChange = app.settings::setTimetableTeacher)
+            }
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Text("每節上課時間（共 ${periods.size} 節）", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             Text("點時間即可修改", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp))
             periods.forEachIndexed { i, p ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("第 ${i + 1} 節", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.width(72.dp))
+                    Text("第 ${periods.labelOf(i + 1)} 節", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.width(72.dp))
                     AssistChip(onClick = { editing = i to true }, label = { Text(PeriodTime.fmt(p.start)) },
-                        modifier = Modifier.semantics { contentDescription = "第${i + 1}節開始時間 ${PeriodTime.fmt(p.start)}" })
+                        modifier = Modifier.semantics { contentDescription = "第${periods.labelOf(i + 1)}節開始時間 ${PeriodTime.fmt(p.start)}" })
                     Text("–", Modifier.padding(horizontal = 8.dp))
                     AssistChip(onClick = { editing = i to false }, label = { Text(PeriodTime.fmt(p.end)) },
-                        modifier = Modifier.semantics { contentDescription = "第${i + 1}節結束時間 ${PeriodTime.fmt(p.end)}" })
+                        modifier = Modifier.semantics { contentDescription = "第${periods.labelOf(i + 1)}節結束時間 ${PeriodTime.fmt(p.end)}" })
                 }
             }
             Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -502,8 +523,18 @@ fun TimetableSettingsScreen(onBack: () -> Unit) {
                     enabled = periods.size < com.cramtool.app.data.AppSettings.MAX_PERIODS) { Text("新增一節") }
                 OutlinedButton(onClick = { app.settings.setPeriods(periods.dropLast(1)) }, enabled = periods.size > 1) { Text("刪除最後一節") }
             }
-            TextButton(onClick = { app.settings.setPeriods(PeriodTime.DEFAULT) }, modifier = Modifier.padding(horizontal = 8.dp)) {
-                Text("還原預設時間（8:10 開始、8 節）")
+            Text("套用預設節次", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp))
+            Text("換節次時，已排的課會依節次名稱（例如第 3 節、第 A 節）對到新的位置", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
+            listOf(
+                "台大第 1–10 節（8:10–18:20，預設）" to PeriodTime.DEFAULT,
+                "台大完整節次（0–10、A–D 節，7:10–22:00）" to PeriodTime.NTU_FULL,
+            ).forEach { (label, preset) ->
+                TextButton(onClick = {
+                    val old = periods
+                    scope.launch { app.timetable.remapPeriods(old, preset) }
+                    app.settings.setPeriods(preset)
+                }, modifier = Modifier.padding(horizontal = 8.dp)) { Text(label) }
             }
         }
     }
@@ -514,12 +545,12 @@ fun TimetableSettingsScreen(onBack: () -> Unit) {
         val st = rememberTimePickerState(initialHour = init / 60, initialMinute = init % 60, is24Hour = true)
         AlertDialog(
             onDismissRequest = { editing = null },
-            title = { Text("第 ${i + 1} 節${if (isStart) "開始" else "結束"}時間") },
+            title = { Text("第 ${periods.labelOf(i + 1)} 節${if (isStart) "開始" else "結束"}時間") },
             text = { TimePicker(st) },
             confirmButton = {
                 TextButton(onClick = {
                     val m = st.hour * 60 + st.minute
-                    val np = if (isStart) PeriodTime(m, if (p.end > m) p.end else (m + 50).coerceAtMost(1439)) else PeriodTime(p.start, m)
+                    val np = if (isStart) p.copy(start = m, end = if (p.end > m) p.end else (m + 50).coerceAtMost(1439)) else p.copy(end = m)
                     if (np.end <= np.start) Toast.makeText(ctx, "結束時間要晚於開始時間", Toast.LENGTH_SHORT).show()
                     else { app.settings.setPeriods(periods.toMutableList().also { it[i] = np }); editing = null }
                 }) { Text("確定") }

@@ -84,14 +84,14 @@ class BackupManager(
                     reminderMinutes = p.reminderMinutes, syncCalendar = false, createdAt = p.createdAt,
                 ))
             }
-            // 課表：合併時略過和現有課程時間重疊的課
+            // 課表：合併時略過完全相同的課（同一天、同節次、同名稱）
             val existing = timetableDao.getAll().toMutableList()
             file.timetable.forEach { t ->
                 val e = TimetableEntity(
                     day = t.day.coerceIn(1, 7), period = t.period.coerceAtLeast(1), span = t.span.coerceIn(1, AppSettings.MAX_PERIODS),
                     title = t.title, room = t.room, teacher = t.teacher, note = t.note, color = t.color, createdAt = t.createdAt,
                 )
-                if (existing.none { e.overlaps(it) }) existing += e.copy(id = timetableDao.insert(e))
+                if (existing.none { it.day == e.day && it.period == e.period && it.span == e.span && it.title == e.title }) existing += e.copy(id = timetableDao.insert(e))
             }
         }
         if (replace) importSettings(file.settings)
@@ -113,6 +113,7 @@ class BackupManager(
         "fontScale" to notes.fontScale.value.toString(),
         "timetablePeriods" to PeriodTime.encode(settings.periods.value),
         "timetableWeekend" to settings.timetableWeekend.value.toString(),
+        "timetableTeacher" to settings.timetableTeacher.value.toString(),
     )
 
     private fun importSettings(m: Map<String, String>) {
@@ -128,7 +129,8 @@ class BackupManager(
         m["shuffleOptions"]?.toBooleanStrictOrNull()?.let(settings::setShuffleOptions)
         m["masteryThreshold"]?.toIntOrNull()?.takeIf { it in 1..10 }?.let(repo::setMasteryThreshold)
         m["fontScale"]?.toFloatOrNull()?.let(notes::setFontScale)
-        PeriodTime.decode(m["timetablePeriods"])?.let(settings::setPeriods)
+        PeriodTime.decode(m["timetablePeriods"])?.let { settings.setPeriods(PeriodTime.migrate(it)) }
         m["timetableWeekend"]?.toBooleanStrictOrNull()?.let(settings::setTimetableWeekend)
+        m["timetableTeacher"]?.toBooleanStrictOrNull()?.let(settings::setTimetableTeacher)
     }
 }

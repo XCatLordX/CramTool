@@ -20,7 +20,6 @@ import com.cramtool.app.data.ThemeMode
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -78,19 +77,21 @@ class TimetableFlowTest {
         val bio = runBlocking { app.timetable.observeAll().first().single() }
         assertEquals(2, bio.span); assertEquals(ThemeColor.GREEN.name, bio.color)
 
-        // 星期一第 3 節加「化學」，先故意改到第 2 節 → 和生物衝突、不會儲存
+        // 星期一第 2 節加「化學」：和生物同時段 → 允許，並排顯示
         clickDesc("星期一第3節：空堂")
         waitText("新增課程")
         rule.onAllNodesWithText("課程名稱", substring = true).onFirst().performTextInput("化學")
         rule.onNodeWithContentDescription("上一節").performClick()
         waitText("第 2 節")
-        waitText("和「生物」（星期一第 1–2 節）時間重疊")
+        waitText("和「生物」同時段，課表上會並排顯示")
         rule.onNodeWithText("儲存").performClick()
-        waitText("新增課程")   // 有衝突：留在編輯畫面
-        assertEquals(1, runBlocking { app.timetable.observeAll().first().size })
-        rule.onNodeWithContentDescription("下一節").performClick()
-        rule.onNodeWithText("儲存").performClick()
-        waitDesc("星期一第3節：化學")
+        waitDesc("星期一第2節：化學")
+        waitDesc("星期一第1–2節：生物")
+        // 並排：兩堂課各佔半欄寬
+        val bioNode = rule.onAllNodesWithContentDescription("：生物", substring = true).onFirst().fetchSemanticsNode()
+        val chemNode = rule.onAllNodesWithContentDescription("：化學", substring = true).onFirst().fetchSemanticsNode()
+        assertTrue("應該並排", chemNode.boundsInRoot.left >= bioNode.boundsInRoot.right - 1f)
+        waitDesc("星期一第3節：空堂")
         shot("01_grid")
 
         // 編輯生物 → 刪除
@@ -106,15 +107,15 @@ class TimetableFlowTest {
 
         // 設定：顯示週末、多一節
         rule.onNodeWithContentDescription("課表設定").performClick()
-        waitText("每節上課時間（共 8 節）")
+        waitText("每節上課時間（共 10 節）")
         rule.onNodeWithText("顯示星期六、日").performClick()
         rule.onNode(hasScrollAction()).performScrollToNode(androidx.compose.ui.test.hasText("新增一節"))
         rule.onNodeWithText("新增一節").performClick()
-        waitText("共 9 節")
-        assertEquals(PeriodTime(1030, 1080), app.settings.periods.value.last())
+        waitText("共 11 節")
+        assertEquals(PeriodTime(1110, 1160, "11"), app.settings.periods.value.last())
         shot("02_settings")
         rule.onNodeWithContentDescription("返回").performClick()
-        waitDesc("星期六第9節：空堂")
+        waitDesc("星期六第11節：空堂")
         waitDesc("星期日第1節：空堂")
 
         // 備份：課表與節次設定都帶得走
@@ -124,26 +125,76 @@ class TimetableFlowTest {
         assertEquals("化學", file.timetable[0].title)
         app.settings.setPeriods(PeriodTime.DEFAULT)
         runBlocking { app.backup.restore(file, replace = true) }
-        assertEquals(9, app.settings.periods.value.size)
+        assertEquals(11, app.settings.periods.value.size)
         assertEquals(1, runBlocking { app.timetable.observeAll().first().size })
-        // 合併還原：重疊的課不會重複加入
+        // 合併還原：完全相同的課不會重複加入
         runBlocking { app.backup.restore(file, replace = false) }
         assertEquals(1, runBlocking { app.timetable.observeAll().first().size })
     }
 
-    @Test fun todayCardAndOverlapRule() {
+    @Test fun todayCardAndOverlapAllowed() {
         val today = LocalDate.now().dayOfWeek.value
         runBlocking {
-            assertNull(app.timetable.save(TimetableEntity(day = today, period = 1, span = 2, title = "英文", room = "B203")))
-            // 同一天第 2 節重疊 → 拒絕；隔天同一節 → 可以
-            assertEquals("英文", app.timetable.save(TimetableEntity(day = today, period = 2, title = "數學"))?.title)
-            assertNull(app.timetable.save(TimetableEntity(day = today % 7 + 1, period = 2, title = "數學")))
+            app.timetable.save(TimetableEntity(day = today, period = 1, span = 2, title = "英文", room = "B203"))
+            app.timetable.save(TimetableEntity(day = today, period = 2, title = "數學"))   // 同時段也可以
         }
+        assertEquals(2, runBlocking { app.timetable.getAll().size })
         rule.onNodeWithText("計畫").performClick()
-        waitText("課表 · 今天 1 堂課")
+        waitText("課表 · 今天 2 堂課")
         rule.onNodeWithContentDescription("課表").performClick()
         waitText("今天（星期")
         waitText("第 1–2 節 · 8:10–10:00 · B203")
+        waitText("第 2 節 · 9:10–10:00")
+    }
+
+    /** 老師名稱：預設顯示，設定裡可以關掉，備份帶著走 */
+    @Test fun teacherNameToggle() {
+        runBlocking { app.timetable.save(TimetableEntity(day = 1, period = 1, title = "微積分", room = "新生 101", teacher = "陳老師")) }
+        assertTrue(app.settings.timetableTeacher.value)
+        rule.onNodeWithText("計畫").performClick()
+        waitText("課表")
+        rule.onNodeWithContentDescription("課表").performClick()
+        waitDesc("星期一第1節：微積分，新生 101，陳老師")
+        rule.onNodeWithContentDescription("課表設定").performClick()
+        rule.onNodeWithText("顯示老師名稱").performClick()
+        rule.waitUntil(5_000) { !app.settings.timetableTeacher.value }
+        rule.onNodeWithContentDescription("返回").performClick()
+        waitDesc("星期一第1節：微積分，新生 101")
+        assertTrue(rule.onAllNodesWithContentDescription("陳老師", substring = true).fetchSemanticsNodes().isEmpty())
+        assertTrue(rule.onAllNodesWithText("陳老師", substring = true).fetchSemanticsNodes().isEmpty())
+        val file = BackupCodec.decode(runBlocking { BackupCodec.encode(app.backup.export("t")) })
+        assertEquals("false", file.settings["timetableTeacher"])
+        rule.runOnUiThread { app.settings.setTimetableTeacher(true) }
+        runBlocking { app.backup.restore(file, replace = true) }
+        assertTrue(!app.settings.timetableTeacher.value)
+    }
+
+    /** 台大預設節次；換成完整節次（0–10、A–D）時課跟著節次名稱走 */
+    @Test fun ntuPeriodsAndPreset() {
+        val p = app.settings.periods.value
+        assertEquals(10, p.size)
+        assertEquals(PeriodTime(620, 670, "3"), p[2])          // 第 3 節 10:20–11:10
+        assertEquals(PeriodTime(1050, 1100, "10"), p.last())   // 第 10 節 17:30–18:20
+        // 舊版預設 → 自動換成台大
+        assertEquals(PeriodTime.DEFAULT, PeriodTime.migrate(PeriodTime.decode("490-540,550-600,610-660,670-720,790-840,850-900,910-960,970-1020")!!))
+        assertEquals(PeriodTime.NTU_FULL, PeriodTime.decode(PeriodTime.encode(PeriodTime.NTU_FULL)))
+        runBlocking { app.timetable.save(TimetableEntity(day = 2, period = 3, span = 2, title = "普通化學")) }
+
+        rule.onNodeWithText("計畫").performClick()
+        waitText("課表")
+        rule.onNodeWithContentDescription("課表").performClick()
+        waitDesc("星期二第3–4節：普通化學")
+        rule.onNodeWithContentDescription("課表設定").performClick()
+        rule.onNode(hasScrollAction()).performScrollToNode(androidx.compose.ui.test.hasText("台大完整節次", substring = true))
+        rule.onNodeWithText("台大完整節次", substring = true).performClick()
+        waitText("共 15 節")
+        rule.waitUntil(5_000) { runBlocking { app.timetable.getAll().single().period } == 4 }
+        rule.onNodeWithContentDescription("返回").performClick()
+        waitDesc("星期二第3–4節：普通化學")   // 名稱不變，位置往下一格（前面多了第 0 節）
+        waitDesc("星期一第0節：空堂")
+        waitDesc("星期一第A節：空堂")
+        waitDesc("星期一第D節：空堂")
+        shot("05_ntu_full")
     }
 
     /** 截圖用：排一週的課，淺色＋深色 */
@@ -152,7 +203,7 @@ class TimetableFlowTest {
             Triple(1, 1, "國文") to ThemeColor.ORANGE, Triple(1, 3, "生物") to ThemeColor.GREEN, Triple(1, 5, "英文") to ThemeColor.BLUE,
             Triple(2, 1, "數學") to ThemeColor.INDIGO, Triple(2, 3, "化學") to ThemeColor.TEAL, Triple(2, 6, "體育") to ThemeColor.BROWN,
             Triple(3, 2, "物理") to ThemeColor.PURPLE, Triple(3, 5, "生物實驗") to ThemeColor.GREEN, Triple(4, 1, "英文") to ThemeColor.BLUE,
-            Triple(4, 3, "歷史") to ThemeColor.PINK, Triple(5, 1, "數學") to ThemeColor.INDIGO, Triple(5, 4, "地理") to ThemeColor.GRAY,
+            Triple(4, 3, "歷史") to ThemeColor.PINK, Triple(3, 5, "社團") to ThemeColor.ORANGE, Triple(5, 1, "數學") to ThemeColor.INDIGO, Triple(5, 4, "地理") to ThemeColor.GRAY,
         )
         runBlocking {
             rows.forEach { (k, c) ->

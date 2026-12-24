@@ -87,10 +87,12 @@ export interface Settings {
   /** 課表：每節上課時間、是否顯示週末 */
   periods: PeriodTime[]
   timetableWeekend: boolean
+  /** 課表格子上顯示老師名稱 */
+  timetableTeacher: boolean
 }
 
 export const defaultSettings = (): Settings => ({
   theme: 'SYSTEM', soundEnabled: true, hapticsEnabled: true, shuffleOptions: true, masteryThreshold: 2, fontScale: 1,
   themeColor: 'INDIGO', pureBlack: false, quizCount: 20,
-  periods: DEFAULT_PERIODS.map(p => ({ ...p })), timetableWeekend: false,
+  periods: DEFAULT_PERIODS.map(p => ({ ...p })), timetableWeekend: false, timetableTeacher: true,
 })

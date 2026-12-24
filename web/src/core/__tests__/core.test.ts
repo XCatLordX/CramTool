@@ -12,7 +12,7 @@ import { decodeBackup, exportBackup, restoreBackup } from '../backup'
 import { samplePrompt } from '../prompts'
 import { newQuestion } from '../library'
 import { examScore } from '../models'
-import { DEFAULT_PERIODS, decodePeriods, encodePeriods, nextPeriod, periodTimeRange } from '../timetable'
+import { DEFAULT_PERIODS, NTU_FULL, decodePeriods, encodePeriods, labelOf, layoutLanes, migratePeriods, nextPeriod, periodRange, periodTimeRange } from '../timetable'
 
 const sample = () => readFileSync(resolve(__dirname, '../../../../samples/sample_bank.json'), 'utf8')
 
@@ -366,43 +366,76 @@ describe('library', () => {
 })
 
 describe('課表', () => {
-  it('同一天節次重疊會被拒絕；連堂、隔天不衝突', () => {
+  it('同時段的課允許，並排成多欄', () => {
     const lib = new Library()
     const base = { room: '', teacher: '', note: '', color: 'BLUE' as const }
-    expect(lib.saveClass({ ...base, day: 1, period: 1, span: 2, title: '生物' })).toBeNull()
-    expect(lib.saveClass({ ...base, day: 1, period: 2, span: 1, title: '化學' })?.title).toBe('生物')
-    expect(lib.saveClass({ ...base, day: 1, period: 3, span: 1, title: '化學' })).toBeNull()
-    expect(lib.saveClass({ ...base, day: 2, period: 1, span: 1, title: '數學' })).toBeNull()
-    // 編輯自己不算衝突
-    const bio = lib.classes()[0]
-    expect(lib.saveClass({ ...bio, room: 'A101' })).toBeNull()
+    lib.saveClass({ ...base, day: 1, period: 1, span: 2, title: '生物' })
+    lib.saveClass({ ...base, day: 1, period: 2, span: 1, title: '化學' })
+    lib.saveClass({ ...base, day: 1, period: 3, span: 1, title: '物理' })
+    lib.saveClass({ ...base, day: 2, period: 1, span: 1, title: '數學' })
+    expect(lib.classes().map(e => e.title)).toEqual(['生物', '化學', '物理', '數學'])
+    const [bio, chem, phy] = lib.classes()
+    expect(lib.sameTime({ ...chem, id: 0 }).map(e => e.title)).toEqual(['生物', '化學'])
+    const lanes = layoutLanes(lib.classes().filter(e => e.day === 1))
+    expect(lanes.get(bio.id)).toEqual([0, 2])
+    expect(lanes.get(chem.id)).toEqual([1, 2])
+    expect(lanes.get(phy.id)).toEqual([0, 1])   // 第 3 節沒有重疊：整欄寬
+    lib.saveClass({ ...bio, room: 'A101' })
     expect(lib.classById(bio.id)?.room).toBe('A101')
-    expect(lib.classes().map(e => e.title)).toEqual(['生物', '化學', '數學'])
+  })
+
+  it('台大節次：預設 1–10 節，換完整節次時課跟著節次名稱走', () => {
+    expect(DEFAULT_PERIODS.length).toBe(10)
+    expect(DEFAULT_PERIODS[2]).toEqual({ start: 620, end: 670, label: '3' })
+    expect(NTU_FULL.map(p => p.label).join('')).toBe('012345678910ABCD')
+    expect(migratePeriods(decodePeriods('490-540,550-600,610-660,670-720,790-840,850-900,910-960,970-1020')!)).toEqual(DEFAULT_PERIODS)
+    expect(decodePeriods(encodePeriods(NTU_FULL))).toEqual(NTU_FULL)
+    const lib = new Library()
+    lib.saveClass({ day: 2, period: 3, span: 2, title: '普通化學', room: '', teacher: '', note: '', color: 'BLUE' })
+    lib.applyPeriods(NTU_FULL)
+    const e = lib.classes()[0]
+    expect(e.period).toBe(4)
+    expect(periodRange(e, lib.settings.periods)).toBe('第 3–4 節')
+    expect(labelOf(lib.settings.periods, 12)).toBe('A')
+    expect(nextPeriod(NTU_FULL.slice(0, 12)).label).toBe('B')
   })
 
   it('節次時間編碼與 Android 相同，新增一節接在最後', () => {
-    expect(encodePeriods(DEFAULT_PERIODS).startsWith('490-540,550-600')).toBe(true)
+    expect(encodePeriods(DEFAULT_PERIODS).startsWith('490-540@1,550-600@2')).toBe(true)
     expect(decodePeriods('490-540, 550-600')).toEqual([{ start: 490, end: 540 }, { start: 550, end: 600 }])
     expect(decodePeriods('abc')).toBeNull()
-    expect(nextPeriod(DEFAULT_PERIODS)).toEqual({ start: 1030, end: 1080 })
+    expect(nextPeriod(DEFAULT_PERIODS)).toEqual({ start: 1110, end: 1160, label: '11' })
     expect(periodTimeRange({ period: 1, span: 2 }, DEFAULT_PERIODS)).toBe('8:10–10:00')
   })
 
-  it('備份帶著課表與節次設定；合併不重複加入重疊的課', () => {
+  it('備份帶著課表與節次設定；合併不重複加入相同的課', () => {
     const lib = new Library()
     lib.saveClass({ day: 3, period: 5, span: 2, title: '生物實驗', room: 'Lab', teacher: '王老師', note: '', color: 'GREEN' })
     lib.setSettings({ periods: [...DEFAULT_PERIODS, nextPeriod(DEFAULT_PERIODS)], timetableWeekend: true })
     const text = JSON.stringify(exportBackup(lib.snapshot(), 'web'))
     const f = decodeBackup(text)
     expect(f.timetable).toEqual([{ day: 3, period: 5, span: 2, title: '生物實驗', room: 'Lab', teacher: '王老師', note: '', color: 'GREEN', createdAt: expect.any(Number) }])
-    expect(f.settings?.timetablePeriods.split(',').length).toBe(9)
+    expect(f.settings?.timetablePeriods.split(',').length).toBe(11)
 
     const other = new Library()
     restoreBackup(other, f, true)
     expect(other.classes()[0]).toMatchObject({ title: '生物實驗', span: 2, color: 'GREEN' })
-    expect(other.settings.periods.length).toBe(9)
+    expect(other.settings.periods.length).toBe(11)
     expect(other.settings.timetableWeekend).toBe(true)
     restoreBackup(other, f, false)
     expect(other.classes().length).toBe(1)
+  })
+})
+
+describe('課表顯示老師設定', () => {
+  it('預設顯示，可關閉，跟著備份走', () => {
+    const lib = new Library()
+    expect(lib.settings.timetableTeacher).toBe(true)
+    lib.setSettings({ timetableTeacher: false })
+    const f = decodeBackup(JSON.stringify(exportBackup(lib.snapshot(), 'web')))
+    expect(f.settings?.timetableTeacher).toBe('false')
+    const other = new Library()
+    restoreBackup(other, f, true)
+    expect(other.settings.timetableTeacher).toBe(false)
   })
 })
