@@ -10,6 +10,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.printToString
+import androidx.compose.ui.test.ComposeTimeoutException
 import com.cramtool.app.data.LINK_NOTE
 import com.cramtool.app.data.PLAN_EXAM
 import com.cramtool.app.data.PlanEntity
@@ -43,8 +46,13 @@ class PlanFlowTest {
             }
         }
     }
-    private fun waitText(t: String) = rule.waitUntil(10_000) {
-        rule.onAllNodesWithText(t, substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+    // CI 機器較慢，給 20 秒；逾時時把畫面內容印進錯誤訊息，方便看 CI 上到底停在哪個畫面
+    private fun waitText(t: String) = try {
+        rule.waitUntil(20_000) {
+            rule.onAllNodesWithText(t, substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+    } catch (e: ComposeTimeoutException) {
+        throw AssertionError("等不到「$t」。目前畫面：\n" + rule.onRoot(useUnmergedTree = true).printToString(), e)
     }
 
     @Test fun planFlow() {
