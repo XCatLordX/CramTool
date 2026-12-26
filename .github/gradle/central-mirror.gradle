@@ -1,0 +1,11 @@
+// Maven Central 常對共用 IP 限流（HTTP 429）：改用 Google 的官方鏡像，排在 Maven Central 和 Plugin Portal 之前。
+// 用法：./gradlew -I .github/gradle/central-mirror.gradle <task>（CI 已經這樣用）
+def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+settingsEvaluated { s ->
+  [s.pluginManagement.repositories, s.dependencyResolutionManagement.repositories].each { repos ->
+    def hadPortal = repos.removeIf { it.name == 'Gradle Central Plugin Repository' }
+    repos.removeIf { it.name == 'MavenRepo' }
+    repos.maven { url mirror; name 'CentralMirror' }
+    if (hadPortal) repos.gradlePluginPortal()
+  }
+}
