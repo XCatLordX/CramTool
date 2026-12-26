@@ -10,14 +10,14 @@ plugins {
 
 android {
     namespace = "com.cramtool.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.cramtool.app"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 18
-        versionName = "0.11.0"
+        targetSdk = 36
+        versionCode = 19
+        versionName = "0.11.1"
     }
 
     // 正式簽章：優先讀環境變數（GitHub Actions），否則讀專案根目錄的 keystore.properties（已加入 .gitignore）
@@ -67,6 +67,10 @@ android {
     }
     testOptions {
         unitTests.isIncludeAndroidResources = true
+        // Robolectric 會自己下載 android-all；Maven Central 常回 429，改用 Google 的官方鏡像
+        unitTests.all {
+            it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
+        }
     }
 }
 
@@ -98,7 +102,7 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     // UI 流程測試（Robolectric 在 JVM 上跑真正的 Compose 畫面）
-    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("org.robolectric:robolectric:4.16")
     testImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

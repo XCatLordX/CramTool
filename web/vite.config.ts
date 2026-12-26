@@ -31,9 +31,12 @@ self.addEventListener('fetch', e => {
   const req = e.request
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return
   if (req.mode === 'navigate') {
-    // 網頁本身：先試網路（拿到新版），離線時用快取
-    e.respondWith(fetch(req).then(r => { const copy = r.clone(); caches.open(CACHE).then(c => c.put('./', copy)); return r })
-      .catch(() => caches.match('./', { ignoreSearch: true })))
+    // 網頁本身：先試網路（拿到新版），離線時用快取。
+    // 只有 app 本體（/ 或 index.html）存成 './'，其他頁面（例如 privacy.html）照自己的網址存，免得離線時打開 app 變成別頁
+    const path = new URL(req.url).pathname
+    const key = path.endsWith('/') || path.endsWith('/index.html') ? './' : req
+    e.respondWith(fetch(req).then(r => { if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(key, copy)) } return r })
+      .catch(() => caches.match(key, { ignoreSearch: true })))
     return
   }
   e.respondWith(caches.match(req, { ignoreSearch: true }).then(hit => hit || fetch(req).then(r => {
